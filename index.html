@@ -64,6 +64,7 @@
 
 <div class="velo nascosto" id="guida">
   <h2 id="guTitolo"></h2>
+  <p id="guRiprendi" style="color:#9fe1cb"></p>
   <div class="tre" id="guCorpo"></div>
   <button class="vai" id="entra">Entra nel labirinto</button>
 </div>
@@ -321,6 +322,9 @@ function nuovoMondo() {
   G = { x: CW / 2, y: CW / 2, vx: 0, vy: 0, verso: 1, mira: [1, 0], vita: 5, luce: 1, dest: null, via: null, curaT: 0, cap: {}, consap: 0, guida: null, sfida: 0, super: false, ferita: 0, passo: 0, prese: 0, t: 0, ricarica: 0, msg: "", msgT: 0, finita: false };
   // capacità di partenza: il dono del personaggio al 90%, il resto basso e ogni volta un po' diverso
   CAP.forEach(c => G.cap[c.k] = c.di === scelto ? 90 : Math.round(10 + r() * 22)); stat(); G.vita = ST.vita;
+  { const sv = salvato(scelto); G.ripreso = false; if (sv && sv.cap) { CAP.forEach(c => { if (typeof sv.cap[c.k] === "number") G.cap[c.k] = Math.max(G.cap[c.k], Math.min(100, sv.cap[c.k])); }); G.battuti = sv.bat || 0; G.ripreso = true;
+      if (sv.g === GIORNO) { buste.forEach((b, i) => { if (sv.w && sv.w[i]) { b.presa = true; G.prese++; } }); if (G.prese === 5) porta.aperta = true; if (sv.sup && G.prese === 5) { G.super = true; G.sfida = 2; } }
+      stat(); G.vita = ST.vita; } }
   // frammenti di consapevolezza: due per capacità, sparsi nelle celle; presi tutti, ogni capacità arriva al 100%
   const sparse = []; for (let x = 0; x < NX; x++) for (let y = 0; y < NY; y++) if (!occ([x, y]) && x + y > 0 && !(x === NX - 1 && y === NY - 1)) sparse.push([x, y]); mescola(sparse);
   frammenti = []; let q = 0;
@@ -332,6 +336,14 @@ function nuovoMondo() {
   indizi = [];
   buste.forEach((b, i) => { const da = i ? cella(buste[i - 1].x, buste[i - 1].y) : [0, 0], a = cella(b.x, b.y), cs = celle(da[0], da[1], a[0], a[1]), k = Math.max(1, Math.min(cs.length - 2, i ? Math.round(cs.length * .4) : 1)), m = centro(cs[k][0], cs[k][1]); indizi.push({ x: m.x, y: m.y, i, letto: false }); });
 }
+
+// ---------------------------------------------------------------- riprendere da dove si era
+// Il telefono ricorda, per ogni personaggio: le capacità (sempre) e le parole trovate (solo nel labirinto di oggi).
+let GIORNO = "", SALT = 0;
+function completo() { return Math.min(100, Math.round(G.prese * 10 + G.consap * .4 + (G.super ? 10 : 0))); }   // 50 le parole, 40 la consapevolezza, 10 l'ombra battuta
+function salvato(chi) { try { return (JSON.parse(localStorage.getItem("ldn_salva") || "{}"))[chi] || null; } catch (e) { return null; } }
+function salva() { if (!G || !G.chi) return; try { const d = JSON.parse(localStorage.getItem("ldn_salva") || "{}"); d[G.chi] = { g: GIORNO, cap: G.cap, w: buste.map(b => b.presa), bat: G.battuti || 0, sup: G.super }; localStorage.setItem("ldn_salva", JSON.stringify(d)); } catch (e) {} }
+function scorda(chi) { try { const d = JSON.parse(localStorage.getItem("ldn_salva") || "{}"); delete d[chi]; localStorage.setItem("ldn_salva", JSON.stringify(d)); } catch (e) {} }
 
 // ---------------------------------------------------------------- giocare insieme
 let STANZA = "", NOME = "", RETE = null, ALTRI = {}, RETET = 0;
@@ -347,14 +359,14 @@ function collega() {
         if (d.via) { if (ALTRI[id]) { esce(ALTRI[id]); delete ALTRI[id]; } return; }
         if (typeof d.x !== "number" || typeof d.y !== "number" || !SRC[d.c]) return; d.n = PG[d.c].nome;   // il nome è sempre quello del personaggio scelto
         const a = ALTRI[id]; if (!a) { ALTRI[id] = Object.assign(d, { tx: d.x, ty: d.y, visto: performance.now(), passo: 0 }); avviso(d.n + (DONNE.includes(d.c) ? " è entrata" : " è entrato") + " nel labirinto.", d.n === PG[d.c].nome ? "entra_" + d.c : null); }
-        else { a.tx = d.x; a.ty = d.y; a.v = d.v; a.w = d.w; a.k = d.k; if (a.c !== d.c) { a.c = d.c; a.n = d.n; avviso(d.n + (DONNE.includes(d.c) ? " è entrata" : " è entrato") + " nel labirinto.", "entra_" + d.c); } a.fine = d.fine; a.visto = performance.now(); } });
+        else { a.tx = d.x; a.ty = d.y; a.v = d.v; a.w = d.w; a.k = d.k; a.p = d.p; if (a.c !== d.c) { a.c = d.c; a.n = d.n; avviso(d.n + (DONNE.includes(d.c) ? " è entrata" : " è entrato") + " nel labirinto.", "entra_" + d.c); } a.fine = d.fine; a.visto = performance.now(); } });
     } catch (e) { RETE = null; } };
   if (window.mqtt) return via();
   const sc = document.createElement("script"); sc.src = "https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"; sc.onload = via; sc.onerror = () => dire("Qui il gioco insieme non si può collegare. Prova dal link del gioco, non dentro Claude."); document.head.appendChild(sc);
 }
 function avviso(t, clip) { if (!inGioco || !G) return; G.msg = ""; dire(t); vibra([30, 60, 30, 60, 30]); suono(660, .15, "sine", .06, 880); setTimeout(() => suono(880, .25, "sine", .06, 1320), 140); if (!(clip && AUD[clip] && parla([clip]))) voce(t); }
 function esce(a) { avviso(a.n + (DONNE.includes(a.c) ? " è uscita" : " è uscito") + " dal labirinto.", a.n === PG[a.c].nome ? "esce_" + a.c : null); }
-function manda(tutto) { if (!RETE || !RETE.ok || !G) return; try { RETE.publish(RETE.base + MIO, JSON.stringify(tutto || { n: NOME || PG[G.chi].nome, c: G.chi, x: Math.round(G.x), y: Math.round(G.y), v: G.verso, w: G.prese, k: G.consap, fine: G.super ? 1 : 0 })); } catch (e) {} }
+function manda(tutto) { if (!RETE || !RETE.ok || !G) return; try { RETE.publish(RETE.base + MIO, JSON.stringify(tutto || { n: NOME || PG[G.chi].nome, c: G.chi, x: Math.round(G.x), y: Math.round(G.y), v: G.verso, w: G.prese, k: G.consap, p: completo(), fine: G.super ? 1 : 0 })); } catch (e) {} }
 function rete(dt) {   // ogni giro: mando dove sono (più spesso se mi muovo), muovo gli altri verso l'ultima posizione ricevuta, tolgo chi tace da troppo
   if (!STANZA) return; RETET -= dt; if (RETET <= 0) { RETET = G.movendo ? .12 : 1; manda(); }
   const ora = performance.now(); for (const id in ALTRI) { const a = ALTRI[id], dx = a.tx - a.x, dy = a.ty - a.y; if (Math.hypot(dx, dy) > 2) a.passo += dt * 11; a.x += dx * Math.min(1, dt * 9); a.y += dy * Math.min(1, dt * 9);
@@ -626,8 +638,9 @@ function disegna() {
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(buio, 0, 0);
   // --- scritte sopra
   const u = Math.max(1, W / 900);
-  if (STANZA) { cx.font = (13 * u) + "px Georgia"; cx.textAlign = "left"; cx.fillStyle = "#9fe1cb"; const ids = Object.keys(ALTRI); cx.fillText(RETE && RETE.ok ? (ids.length ? "nel labirinto con te:" : "nel labirinto ci sei solo tu") : "collegamento…", 14 * u, 52 * u);
-    ids.slice(0, 8).forEach((id, i) => { const a = ALTRI[id]; cx.fillText("● " + a.n + " · " + (a.w || 0) + " parole · " + (a.fine ? "nell'Oltre" : (a.k || 0) + "%"), 14 * u, (70 + i * 17) * u); }); }
+  cx.font = (14 * u) + "px Georgia"; cx.textAlign = "left"; cx.fillStyle = "#f3d98a"; cx.fillText("completamento " + completo() + "%", 14 * u, 52 * u);
+  if (STANZA) { cx.font = (13 * u) + "px Georgia"; cx.fillStyle = "#9fe1cb"; const ids = Object.keys(ALTRI); cx.fillText(RETE && RETE.ok ? (ids.length ? "nel labirinto con te:" : "nel labirinto ci sei solo tu") : "collegamento…", 14 * u, 72 * u);
+    ids.slice(0, 8).forEach((id, i) => { const a = ALTRI[id]; cx.fillText("● " + a.n + " · " + (a.w || 0) + " parole · " + (a.p || 0) + "%" + (a.fine ? " · nell'Oltre" : ""), 14 * u, (90 + i * 17) * u); }); }
   cx.font = (20 * u) + "px Georgia"; cx.textAlign = "left"; cx.fillStyle = "#ff6b5a"; cx.fillText("♥".repeat(Math.max(0, G.vita)) + "♡".repeat(Math.max(0, ST.vita - G.vita)), 14 * u, 30 * u);
   // consapevolezza, bussola e freccia dell'indizio
   cx.textAlign = "center"; cx.font = (14 * u) + "px Georgia"; cx.fillStyle = "#cfc8b4"; cx.fillText(G.super ? "L'OLTRE" : "consapevolezza " + G.consap + "%  ·  bonus fra " + (3 - (G.battuti || 0) % 3), W / 2, 58 * u);
@@ -641,8 +654,9 @@ function spezza(t, larg) { const p = t.split(" "); const r = []; let c = ""; for
 
 // ---------------------------------------------------------------- giro del gioco
 let prima = 0, inGioco = false;
-function giro(t) { const dt = Math.min(.05, (t - prima) / 1000 || 0); prima = t; if (inGioco) { if (!G.finita && !inStanza) passo(dt); rete(dt); disegna(); } requestAnimationFrame(giro); }
+function giro(t) { const dt = Math.min(.05, (t - prima) / 1000 || 0); prima = t; if (inGioco) { if (!G.finita && !inStanza) passo(dt); rete(dt); if (!G.finita) { SALT -= dt; if (SALT <= 0) { SALT = 4; salva(); } } disegna(); } requestAnimationFrame(giro); }
 function fine(vinto) {
+  if (vinto) scorda(G.chi); else salva();   // chi vince ricomincia da capo; chi cade riprende da quello che aveva
   G.finita = true; fuoco = false; dito = null;
   document.getElementById("fineTitolo").textContent = vinto ? "Hai raggiunto l'Oltre" : "La lanterna si spegne";
   document.getElementById("fineTesto").textContent = vinto ? "Consapevolezza " + G.consap + "%. Hai affrontato la tua ombra e hai avuto il quattordicesimo elemento. Dietro la porta c'è la domanda che stavi cercando:" : "Le parole trovate finora: " + (buste.filter(b => b.presa).map(b => b.parola).join(" ") || "nessuna") + ".";
@@ -655,9 +669,11 @@ function parti() { try { AC = AC || new (window.AudioContext || window.webkitAud
 function prima_di_partire() {
   const p = PG[scelto], don = CAP.find(c => c.di === scelto), pal = t => '<i class="p" style="background:' + ARCH[t].tinta + '"></i><b>' + ARCH[t].nome.charAt(0) + ARCH[t].nome.slice(1).toLowerCase() + '</b>', am = t => t === p.amico ? " <i>(con te è amica: non ti fa niente)</i>" : "";
   document.getElementById("guTitolo").textContent = p.nome + ", " + p.ruolo + " — prima di partire";
-  STANZA = "CASA " + new Date().toISOString().slice(0, 10);   // una sola stanza per tutti; il labirinto cambia ogni giorno
+  GIORNO = new Date().toISOString().slice(0, 10); STANZA = "CASA " + GIORNO;   // una sola stanza per tutti; il labirinto cambia ogni giorno
   NOME = "";   // chi sei lo dice il personaggio che hai scelto, nient'altro
   try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} nuovoMondo(); G.chi = scelto; prontoMondo = true;
+  document.getElementById("guRiprendi").innerHTML = G.ripreso ? "<b>Riprendi da dove eri:</b> " + G.prese + " parole su cinque, consapevolezza " + G.consap + "%, completamento " + completo() + "%. <button class='molle' id='daZero'>Ricomincia da zero</button>" : "";
+  { const z = document.getElementById("daZero"); if (z) z.onclick = () => { scorda(scelto); prima_di_partire(); }; }
   document.getElementById("guCorpo").innerHTML =
     '<div class="q larga"><h3>LE TUE TREDICI CAPACITÀ — oggi parti così (consapevolezza ' + G.consap + '%)</h3><div class="capg">' + CAP.slice().sort((a, b) => G.cap[b.k] - G.cap[a.k]).map(c => '<div class="cr' + (c.di === scelto ? ' mio' : '') + '"><span>' + c.nome + '</span><span class="b"><i style="width:' + G.cap[c.k] + '%"></i></span><span>' + G.cap[c.k] + '%</span>' + (c.di === scelto ? '<small>il tuo dono: ' + c.fa + '</small>' : '') + '</div>').join("") + '</div><div style="margin-top:8px">Ogni luce colorata che raccogli ne fa salire una. Con tutte le 26 luci arrivano tutte al 100%. La quattordicesima, <b>l\'Oltre</b>, si conquista solo alla fine.</div></div>' +
     '<div class="q"><h3>COME SI AVANZA</h3><div><b>1.</b> Cerca i <b>«?»</b>: ogni indizio accende una scia di luce nei corridoi.</div><div><b>2.</b> La scia porta a una costruzione col segno <b>✦</b>. Entra e rispondi alla domanda: vinci una parola. Le risposte seguono la visione di chi ha fatto il gioco.</div><div><b>3.</b> Cinque costruzioni, cinque parole: si apre la porta in fondo al labirinto.</div><div><b>4.</b> Alla porta ti aspetta la tua ombra. Battila, e avrai l\'Oltre.</div><div><b>Non sei da solo:</b> il labirinto è lo stesso per tutti quelli che giocano oggi. Se entra qualcuno lo vedi camminare e la voce ti dice chi è. Nemici, luci e parole restano di ciascuno.</div><div><b>Non restare fermo:</b> dopo venti secondi senza muoverti cominci a perdere capacità, poco alla volta.</div><div><b>Attenzione: si può anche tornare indietro.</b> Una risposta sbagliata, un\'illusione o un trabocchetto (cerchio scuro tratteggiato a terra) ti fanno perdere parte di una capacità. Il trabocchetto ti riporta anche all\'ultimo indizio. La luce persa ricompare altrove: puoi andarla a riprendere.</div></div>' +
