@@ -40,6 +40,7 @@
   #guida .q b { color: #f3d98a; } #guida .q h3 { margin: 0 0 6px; font-size: 16px; color: #fff3c4; font-weight: normal; letter-spacing: 1px; }
   #guida .q div { margin: 5px 0; } #guida i.p { display: inline-block; width: 11px; height: 11px; border-radius: 6px; margin-right: 5px; vertical-align: -1px; }
   #guida .s { display: inline-block; width: 22px; text-align: center; color: #f3d98a; font-weight: bold; }
+  .insieme { font-size: 14px; color: #cfc8b4; max-width: 620px; line-height: 1.5; } .insieme b { color: #f3d98a; } .insieme input { background: #15171c; border: 1px solid #5a5647; border-radius: 8px; color: #fff3c4; font: inherit; font-size: 16px; padding: 7px 10px; width: 150px; margin-top: 6px; touch-action: auto; }
   .nascosto { display: none !important; }
   #domanda { font-size: clamp(24px, 6vw, 46px); color: #fff3c4; font-style: italic; margin: 6px 0; }
 </style>
@@ -55,6 +56,8 @@
   <h1>La domanda nascosta</h1>
   <p>Scegli chi essere. Ognuno parte con un dono e una domanda nascosta, chiusa in un labirinto.</p>
   <div class="scelta" id="scelta"></div>
+  <div class="insieme"><b>Giocare insieme</b> (facoltativo): chi scrive la stessa stanza è nello stesso labirinto e vi vedete.<br>
+    <input id="stanzaNome" maxlength="16" placeholder="nome della stanza" autocomplete="off" autocapitalize="characters"> <input id="mioNome" maxlength="14" placeholder="il tuo nome" autocomplete="off"></div>
   <p id="info"></p>
   <button class="vai" id="vai">Gioca</button>
   <p class="piccolo">Tocca o clicca il punto dove vuoi andare (tieni premuto per farti seguire). La lanterna spara da sola a chi ti insegue; se tocchi un nemico, il colpo lo insegue.<br>Due dita: allarga per lo zoom, ruota per girare la vista tutto intorno. Sul computer: rotella e tasti Q, E.<br>Sul computer puoi usare anche le frecce.</p>
@@ -287,7 +290,7 @@ const ASC = { fede: "Ti ho tenuto abbastanza. Guarda: da quella parte c'è una l
 function casuale(seme) { let s = seme; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 let ostacoli, nemici, buste, colpi, scintille, porta, G, visti, frammenti, indizi;
 function nuovoMondo() {
-  const pg = PG[scelto], r = casuale(1 + Math.floor(Math.random() * 2147483000));   // ogni partita è diversa
+  const pg = PG[scelto]; let r = casuale(STANZA ? semeDi(STANZA) : 1 + Math.floor(Math.random() * 2147483000));   // a caso, oppure dal nome della stanza: stesso nome, stesso labirinto
   ostacoli = []; nemici = []; buste = []; colpi = []; scintille = []; scritte = []; visti = {}; muri = []; siepi = []; inStanza = null;
   const usc = (x, y) => QUATTRO.filter(d => aperto(x, y, x + d[0], y + d[1])), mescola = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   let morti = [];
@@ -305,6 +308,7 @@ function nuovoMondo() {
   for (let x = 0; x < NX - 1; x++) for (let y = 0; y < NY; y++) if (LAB.v[x][y]) seg((x + 1) * CW, y * CW, (x + 1) * CW, (y + 1) * CW);
   for (let x = 0; x < NX; x++) for (let y = 0; y < NY - 1; y++) if (LAB.h[x][y]) seg(x * CW, (y + 1) * CW, (x + 1) * CW, (y + 1) * CW);
   // le costruzioni: in fondo al vicolo, con la soglia verso il corridoio
+  if (STANZA) r = casuale(1 + Math.floor(Math.random() * 2147483000));   // muri, costruzioni e porta sono comuni; domande, nemici, luci e trabocchetti restano di ciascuno
   const en = mescola(ENIGMI.filter(e => !e[4])).slice(0, 5), mia = ENIGMI.find(e => e[4] === scelto); if (mia) en[Math.floor(r() * 5)] = mia;   // una stanza fa la domanda del personaggio
   scelti.forEach((c, i) => { const d = usc(c[0], c[1])[0], m = centro(c[0], c[1]), casa = { tipo: "torre", x: m.x - d[0] * 42, y: m.y - d[1] * 30, h: 225, r: 66 }; ostacoli.push(casa);
     buste.push({ x: m.x + d[0] * 88, y: m.y + d[1] * 88, fx: m.x + d[0] * 178, fy: m.y + d[1] * 178, casa, parola: pg.domanda[i], presa: false, pausa: 0, enigma: { i: ENIGMI.indexOf(en[i]), d: en[i][0], g: en[i][1], op: en[i].slice(1, 4) } }); });
@@ -329,6 +333,34 @@ function nuovoMondo() {
   indizi = [];
   buste.forEach((b, i) => { const da = i ? cella(buste[i - 1].x, buste[i - 1].y) : [0, 0], a = cella(b.x, b.y), cs = celle(da[0], da[1], a[0], a[1]), k = Math.max(1, Math.min(cs.length - 2, i ? Math.round(cs.length * .4) : 1)), m = centro(cs[k][0], cs[k][1]); indizi.push({ x: m.x, y: m.y, i, letto: false }); });
 }
+
+// ---------------------------------------------------------------- giocare insieme
+let STANZA = "", NOME = "", RETE = null, ALTRI = {}, RETET = 0;
+const MIO = Math.random().toString(36).slice(2, 10);
+function semeDi(t) { let h = 7; for (const c of t) h = (h * 31 + c.charCodeAt(0)) % 2147483646; return h + 1; }
+function collega() {
+  if (!STANZA || RETE) return; const base = "ladomandanascosta/v1/" + semeDi(STANZA) + "/";
+  const via = () => { try {
+      RETE = mqtt.connect("wss://broker.emqx.io:8084/mqtt", { clientId: "ldn_" + MIO, clean: true, reconnectPeriod: 4000, will: { topic: base + MIO, payload: JSON.stringify({ via: 1 }), qos: 0 } }); RETE.base = base;
+      RETE.on("connect", () => { RETE.subscribe(base + "+"); RETE.ok = true; dire("Sei nella stanza «" + STANZA + "». Chi scrive lo stesso nome ti vedrà qui."); });
+      RETE.on("close", () => { RETE.ok = false; });
+      RETE.on("message", (tp, msg) => { const id = tp.slice(base.length); if (id === MIO) return; let d; try { d = JSON.parse(msg.toString()); } catch (e) { return; }
+        if (d.via) { if (ALTRI[id]) { avviso(ALTRI[id].n + " ha lasciato la stanza."); delete ALTRI[id]; } return; }
+        if (typeof d.x !== "number" || typeof d.y !== "number" || !SRC[d.c]) return; d.n = String(d.n || "?").slice(0, 14);
+        const a = ALTRI[id]; if (!a) { ALTRI[id] = Object.assign(d, { tx: d.x, ty: d.y, visto: performance.now(), passo: 0 }); avviso(d.n + " è nella stanza con te."); }
+        else { a.tx = d.x; a.ty = d.y; a.v = d.v; a.w = d.w; a.k = d.k; a.c = d.c; a.n = d.n; a.fine = d.fine; a.visto = performance.now(); } });
+    } catch (e) { RETE = null; } };
+  if (window.mqtt) return via();
+  const sc = document.createElement("script"); sc.src = "https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"; sc.onload = via; sc.onerror = () => dire("Qui il gioco insieme non si può collegare. Prova dal link del gioco, non dentro Claude."); document.head.appendChild(sc);
+}
+function avviso(t) { if (!inGioco || !G) return; G.msg = ""; dire(t); vibra([30, 60, 30, 60, 30]); suono(660, .15, "sine", .06, 880); setTimeout(() => suono(880, .25, "sine", .06, 1320), 140); if (!INVOCE) voce(t); }
+function manda(tutto) { if (!RETE || !RETE.ok || !G) return; try { RETE.publish(RETE.base + MIO, JSON.stringify(tutto || { n: NOME || PG[G.chi].nome, c: G.chi, x: Math.round(G.x), y: Math.round(G.y), v: G.verso, w: G.prese, k: G.consap, fine: G.super ? 1 : 0 })); } catch (e) {} }
+function rete(dt) {   // ogni giro: mando dove sono (più spesso se mi muovo), muovo gli altri verso l'ultima posizione ricevuta, tolgo chi tace da troppo
+  if (!STANZA) return; RETET -= dt; if (RETET <= 0) { RETET = G.movendo ? .12 : 1; manda(); }
+  const ora = performance.now(); for (const id in ALTRI) { const a = ALTRI[id], dx = a.tx - a.x, dy = a.ty - a.y; if (Math.hypot(dx, dy) > 2) a.passo += dt * 11; a.x += dx * Math.min(1, dt * 9); a.y += dy * Math.min(1, dt * 9);
+    if (ora - a.visto > 8000) { avviso(a.n + " ha lasciato la stanza."); delete ALTRI[id]; } }
+}
+addEventListener("pagehide", () => manda({ via: 1 }));
 
 // ---------------------------------------------------------------- perdere quello che si è imparato
 let trappole = [], scritte = [];
@@ -376,7 +408,7 @@ function rispondi(o) {
 
 // ---------------------------------------------------------------- comandi
 const tasti = {}; let dito = null, fuoco = false, puntatore = null;
-addEventListener("keydown", e => { tasti[e.code] = true; if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault(); });
+addEventListener("keydown", e => { if (e.target && e.target.tagName === "INPUT") return; tasti[e.code] = true; if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault(); });
 addEventListener("keyup", e => tasti[e.code] = false);
 const cv = document.getElementById("c"), cx = cv.getContext("2d");
 let W = 0, H = 0, Z = 1, ZB = 1, ZU = 1, ROT = 0, ROTT = 0;
@@ -578,6 +610,8 @@ function disegna() {
     if (G.bersaglio === n) { cx.strokeStyle = 'rgba(255,240,170,.9)'; cx.lineWidth = 2.5; cx.beginPath(); cx.ellipse(n.x, n.y - 50 * a.scala, 46 * a.scala, 54 * a.scala, 0, 0, 7); cx.stroke(); }
     cx.font = "bold 15px Georgia"; cx.textAlign = "center"; cx.fillStyle = a.tinta; cx.strokeStyle = "rgba(0,0,0,.8)"; cx.lineWidth = 3; const ty = n.y - 118 * a.scala; const et = a.nome + (n.tipo === PG[G.chi].amico ? ' · amica' : n.ascoltata ? ' · ascoltata' : ASC[n.tipo] ? ' · fermati e ascolta' : ''); cx.strokeText(et, n.x, ty); cx.fillText(et, n.x, ty);
   } });
+  for (const id in ALTRI) { const a = ALTRI[id]; cose.push({ x: a.x, y: a.y, f: () => { const su = Math.abs(Math.sin(a.passo)) * 6; cx.fillStyle = "rgba(0,0,0,.3)"; cx.beginPath(); cx.ellipse(a.x, a.y + 2, 26, 10, 0, 0, 7); cx.fill(); sprite(IMG[a.c], a.x, a.y - su, 118, a.v || 1, .92);
+      cx.font = "bold 17px Georgia"; cx.textAlign = "center"; cx.strokeStyle = "rgba(0,0,0,.85)"; cx.lineWidth = 4; cx.fillStyle = "#9fe1cb"; cx.strokeText(a.n, a.x, a.y - 130); cx.fillText(a.n, a.x, a.y - 130); } }); }
   cose.push({ x: G.x, y: G.y, f: () => { const fermo = !G.movendo; const su = fermo ? Math.sin(G.t * 2.5) * 1.5 : Math.abs(Math.sin(G.passo)) * 9; cx.fillStyle = "rgba(0,0,0,.35)"; cx.beginPath(); cx.ellipse(G.x, G.y + 2, 26, 10, 0, 0, 7); cx.fill(); sprite(IMG[G.chi], G.x, G.y - su, 118, G.verso, (G.ferita > 0 && Math.floor(G.t * 16) % 2) ? .35 : 1); } });
   for (const c of cose) c.sy = (c.x - ox) * SI + (c.y - oy) * CO;
   cose.sort((a, b) => a.sy - b.sy).forEach(c => { if (Math.abs(c.sy) * Z > H) return; dritto(c.x, c.y); c.f(); });
@@ -588,10 +622,12 @@ function disegna() {
   if (buio.width !== W) { buio.width = W; buio.height = H; }
   const k = buio.getContext("2d"); k.setTransform(1, 0, 0, 1, 0, 0); k.globalCompositeOperation = "source-over"; k.fillStyle = G.super ? "rgba(3,4,8,.22)" : "rgba(3,4,8,.90)"; k.fillRect(0, 0, W, H); k.globalCompositeOperation = "destination-out";
   const buca = (wx, wy, r, f = 1) => { const p = scr(wx, wy), x = p.x, y = p.y, R = r * Z; const g = k.createRadialGradient(x, y, R * .15, x, y, R); g.addColorStop(0, "rgba(0,0,0," + f + ")"); g.addColorStop(1, "rgba(0,0,0,0)"); k.fillStyle = g; k.fillRect(x - R, y - R, R * 2, R * 2); };
-  buca(G.x, G.y - 40, (400 * G.luce + 40) * ST.luce); for (const f of frammenti) if (!f.presa) buca(f.x, f.y - 26, 70, .5); for (const z of indizi) buca(z.x, z.y - 10, 95, z.letto ? .35 : .6); for (const c of colpi) buca(c.x, c.y, 120, .8); for (const b of buste) if (!b.presa) buca(b.casa.x, b.casa.y - 80, 200, .75); for (const n of nemici) if (!n.svelata) buca(n.x, n.y, 90, .55); else if (n.tipo === "fede" || n.tipo === "gioia") buca(n.x, n.y - 40, 150, .6); if (porta.aperta) buca(porta.x, porta.y - 80, 260, .9);
+  buca(G.x, G.y - 40, (400 * G.luce + 40) * ST.luce); for (const id in ALTRI) buca(ALTRI[id].x, ALTRI[id].y - 50, 150, .75); for (const f of frammenti) if (!f.presa) buca(f.x, f.y - 26, 70, .5); for (const z of indizi) buca(z.x, z.y - 10, 95, z.letto ? .35 : .6); for (const c of colpi) buca(c.x, c.y, 120, .8); for (const b of buste) if (!b.presa) buca(b.casa.x, b.casa.y - 80, 200, .75); for (const n of nemici) if (!n.svelata) buca(n.x, n.y, 90, .55); else if (n.tipo === "fede" || n.tipo === "gioia") buca(n.x, n.y - 40, 150, .6); if (porta.aperta) buca(porta.x, porta.y - 80, 260, .9);
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(buio, 0, 0);
   // --- scritte sopra
   const u = Math.max(1, W / 900);
+  if (STANZA) { cx.font = (13 * u) + "px Georgia"; cx.textAlign = "left"; cx.fillStyle = "#9fe1cb"; const ids = Object.keys(ALTRI); cx.fillText("stanza " + STANZA + (RETE && RETE.ok ? (ids.length ? "" : " · per ora ci sei solo tu") : " · collegamento…"), 14 * u, 52 * u);
+    ids.slice(0, 8).forEach((id, i) => { const a = ALTRI[id]; cx.fillText("● " + a.n + " · " + (a.w || 0) + " parole · " + (a.fine ? "nell'Oltre" : (a.k || 0) + "%"), 14 * u, (70 + i * 17) * u); }); }
   cx.font = (20 * u) + "px Georgia"; cx.textAlign = "left"; cx.fillStyle = "#ff6b5a"; cx.fillText("♥".repeat(Math.max(0, G.vita)) + "♡".repeat(Math.max(0, ST.vita - G.vita)), 14 * u, 30 * u);
   // consapevolezza, bussola e freccia dell'indizio
   cx.textAlign = "center"; cx.font = (14 * u) + "px Georgia"; cx.fillStyle = "#cfc8b4"; cx.fillText(G.super ? "L'OLTRE" : "consapevolezza " + G.consap + "%  ·  bonus fra " + (3 - (G.battuti || 0) % 3), W / 2, 58 * u);
@@ -605,7 +641,7 @@ function spezza(t, larg) { const p = t.split(" "); const r = []; let c = ""; for
 
 // ---------------------------------------------------------------- giro del gioco
 let prima = 0, inGioco = false;
-function giro(t) { const dt = Math.min(.05, (t - prima) / 1000 || 0); prima = t; if (inGioco) { if (!G.finita && !inStanza) passo(dt); disegna(); } requestAnimationFrame(giro); }
+function giro(t) { const dt = Math.min(.05, (t - prima) / 1000 || 0); prima = t; if (inGioco) { if (!G.finita && !inStanza) passo(dt); rete(dt); disegna(); } requestAnimationFrame(giro); }
 function fine(vinto) {
   G.finita = true; fuoco = false; dito = null;
   document.getElementById("fineTitolo").textContent = vinto ? "Hai raggiunto l'Oltre" : "La lanterna si spegne";
@@ -615,14 +651,16 @@ function fine(vinto) {
   document.getElementById("fine").classList.remove("nascosto"); document.getElementById("vista").classList.add("nascosto"); document.getElementById("cap").classList.add("nascosto"); if (vinto) { setTimeout(() => parla(["fine"]), 1200); suono(523, .3, "sine", .07); setTimeout(() => suono(659, .3, "sine", .07), 200); setTimeout(() => suono(784, .6, "sine", .07), 400); }
 }
 let scelto = "fabrizio", prontoMondo = false;
-function parti() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} if (!prontoMondo) nuovoMondo(); prontoMondo = false; G.chi = scelto; inGioco = true; ambiente(); if (AC && AC.state === 'suspended') AC.resume(); try { VOCI = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('it')); } catch (e) {} document.getElementById("menu").classList.add("nascosto"); document.getElementById("guida").classList.add("nascosto"); document.getElementById("stanza").classList.add("nascosto"); document.getElementById("vista").classList.remove("nascosto"); ROT = ROTT = 0; document.getElementById("fine").classList.add("nascosto"); dire(PG[scelto].storia + " Tocca il punto dove vuoi andare: il primo «?» è nel corridoio qui accanto."); zitto(); if (!parla(["st_" + scelto])) voce(PG[scelto].storia); setTimeout(() => { if (inGioco && !G.finita && G.prese === 0) dire("Le luci colorate sono consapevolezza: ognuna fa crescere una capacità. Il tasto ☰ in basso te le mostra."); }, 9000); }
+function parti() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} if (!prontoMondo) nuovoMondo(); prontoMondo = false; G.chi = scelto; inGioco = true; collega(); ambiente(); if (AC && AC.state === 'suspended') AC.resume(); try { VOCI = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('it')); } catch (e) {} document.getElementById("menu").classList.add("nascosto"); document.getElementById("guida").classList.add("nascosto"); document.getElementById("stanza").classList.add("nascosto"); document.getElementById("vista").classList.remove("nascosto"); ROT = ROTT = 0; document.getElementById("fine").classList.add("nascosto"); dire(PG[scelto].storia + " Tocca il punto dove vuoi andare: il primo «?» è nel corridoio qui accanto."); zitto(); if (!parla(["st_" + scelto])) voce(PG[scelto].storia); setTimeout(() => { if (inGioco && !G.finita && G.prese === 0) dire("Le luci colorate sono consapevolezza: ognuna fa crescere una capacità. Il tasto ☰ in basso te le mostra."); }, 9000); }
 function prima_di_partire() {
   const p = PG[scelto], don = CAP.find(c => c.di === scelto), pal = t => '<i class="p" style="background:' + ARCH[t].tinta + '"></i><b>' + ARCH[t].nome.charAt(0) + ARCH[t].nome.slice(1).toLowerCase() + '</b>', am = t => t === p.amico ? " <i>(con te è amica: non ti fa niente)</i>" : "";
   document.getElementById("guTitolo").textContent = p.nome + ", " + p.ruolo + " — prima di partire";
+  STANZA = document.getElementById("stanzaNome").value.trim().toUpperCase().replace(/\s+/g, " "); NOME = document.getElementById("mioNome").value.trim().slice(0, 14);
+  try { localStorage.setItem("ldn_stanza", STANZA); localStorage.setItem("ldn_nome", NOME); } catch (e) {}
   try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} nuovoMondo(); G.chi = scelto; prontoMondo = true;
   document.getElementById("guCorpo").innerHTML =
     '<div class="q larga"><h3>LE TUE TREDICI CAPACITÀ — oggi parti così (consapevolezza ' + G.consap + '%)</h3><div class="capg">' + CAP.slice().sort((a, b) => G.cap[b.k] - G.cap[a.k]).map(c => '<div class="cr' + (c.di === scelto ? ' mio' : '') + '"><span>' + c.nome + '</span><span class="b"><i style="width:' + G.cap[c.k] + '%"></i></span><span>' + G.cap[c.k] + '%</span>' + (c.di === scelto ? '<small>il tuo dono: ' + c.fa + '</small>' : '') + '</div>').join("") + '</div><div style="margin-top:8px">Ogni luce colorata che raccogli ne fa salire una. Con tutte le 26 luci arrivano tutte al 100%. La quattordicesima, <b>l\'Oltre</b>, si conquista solo alla fine.</div></div>' +
-    '<div class="q"><h3>COME SI AVANZA</h3><div><b>1.</b> Cerca i <b>«?»</b>: ogni indizio accende una scia di luce nei corridoi.</div><div><b>2.</b> La scia porta a una costruzione col segno <b>✦</b>. Entra e rispondi alla domanda: vinci una parola. Le risposte seguono la visione di chi ha fatto il gioco.</div><div><b>3.</b> Cinque costruzioni, cinque parole: si apre la porta in fondo al labirinto.</div><div><b>4.</b> Alla porta ti aspetta la tua ombra. Battila, e avrai l\'Oltre.</div><div><b>Non restare fermo:</b> dopo venti secondi senza muoverti cominci a perdere capacità, poco alla volta.</div><div><b>Attenzione: si può anche tornare indietro.</b> Una risposta sbagliata, un\'illusione o un trabocchetto (cerchio scuro tratteggiato a terra) ti fanno perdere parte di una capacità. Il trabocchetto ti riporta anche all\'ultimo indizio. La luce persa ricompare altrove: puoi andarla a riprendere.</div></div>' +
+    '<div class="q"><h3>COME SI AVANZA</h3><div><b>1.</b> Cerca i <b>«?»</b>: ogni indizio accende una scia di luce nei corridoi.</div><div><b>2.</b> La scia porta a una costruzione col segno <b>✦</b>. Entra e rispondi alla domanda: vinci una parola. Le risposte seguono la visione di chi ha fatto il gioco.</div><div><b>3.</b> Cinque costruzioni, cinque parole: si apre la porta in fondo al labirinto.</div><div><b>4.</b> Alla porta ti aspetta la tua ombra. Battila, e avrai l\'Oltre.</div>' + (STANZA ? '<div><b>Stanza «' + STANZA + '»:</b> chi scrive lo stesso nome è nel tuo stesso labirinto. Vi vedete camminare, ma nemici, luci e parole sono di ciascuno.</div>' : '') + '<div><b>Non restare fermo:</b> dopo venti secondi senza muoverti cominci a perdere capacità, poco alla volta.</div><div><b>Attenzione: si può anche tornare indietro.</b> Una risposta sbagliata, un\'illusione o un trabocchetto (cerchio scuro tratteggiato a terra) ti fanno perdere parte di una capacità. Il trabocchetto ti riporta anche all\'ultimo indizio. La luce persa ricompare altrove: puoi andarla a riprendere.</div></div>' +
     '<div class="q"><h3>CHE COSA RACCOGLI</h3><div><span class="s">?</span> <b>Indizi</b>: ti mostrano la strada.</div><div><span class="s">●</span> <b>Luci colorate</b>: ognuna fa salire una delle tredici capacità. Sono i tuoi punti: la <b>consapevolezza</b>, che vedi in alto.</div><div><span class="s">✦</span> <b>Parole</b>: stanno dentro le costruzioni segnate.</div><div><span class="s">♥</span> <b>Cuori</b>: li perdi se ti toccano o se sbagli un indovinello.</div><div>Il tuo dono: <b>' + don.nome + '</b> (' + don.fa + '). Più sei consapevole, più l\'ombra finale è debole.</div></div>' +
     '<div class="q"><h3>CHI INCONTRI</h3><div><b>Da colpire</b> (toccali: il colpo li insegue)<br>' + ["paura", "rabbia", "collera", "illusione"].map(t => pal(t) + am(t)).join(" · ") + '<br><small>L\'illusione si traveste da luce. Ogni archetipo superato fa salire una capacità; ogni tre, un bonus: un cuore e un\'altra capacità.</small></div><div><b>Da evitare</b><br>' + pal("tempo") + am("tempo") + ': non si può colpire, passa i muri. Scappa.</div><div><b>Da ascoltare</b> (fermati accanto un attimo)<br>' + ["fede", "gioia", "sicurezza", "tristezza"].map(t => pal(t) + am(t)).join(" · ") + '<br><small>Non feriscono ma ti trattengono. Se le ascolti ti lasciano andare e ti indicano una luce.</small></div></div>';
   document.getElementById("menu").classList.add("nascosto"); document.getElementById("guida").classList.remove("nascosto");
@@ -633,6 +671,7 @@ function avvia(stato) {
   const info = document.getElementById("info"), mostra = () => { const p = PG[scelto]; info.innerHTML = "<b>" + p.nome + ", " + p.ruolo + "</b> — " + p.tratto + "<br><i>" + p.storia + "</i>"; };
   ORDINE.forEach(k => { const b = document.createElement("button"); b.innerHTML = '<img alt="" src="' + SRC[k] + '">' + PG[k].nome + '<small>' + PG[k].ruolo + '</small>'; if (k === scelto) b.className = "si"; b.onclick = () => { scelto = k; [...box.children].forEach(x => x.className = ""); b.className = "si"; mostra(); }; box.appendChild(b); }); mostra();
   document.getElementById("vista").onclick = e => { const v = e.target.dataset.v; if (v === "suono") { MUTO = !MUTO; e.target.textContent = MUTO ? "🔇" : "🔊"; if (AMB) AMB.gain.value = MUTO ? 0 : 1; zitto(); } if (v === "cap") { const el = document.getElementById("cap"); if (!el.classList.toggle("nascosto")) el.innerHTML = "<b>Consapevolezza " + G.consap + "%</b> · frammenti " + frammenti.filter(f => f.presa).length + " su " + frammenti.length + CAP.map(c => '<div class="r"><span>' + c.nome + '</span><span class="b"><i style="width:' + G.cap[c.k] + '%"></i></span><span>' + G.cap[c.k] + '%</span></div><small>' + (c.di ? "il dono di " + PG[c.di].nome : "non la ha nessuno") + ": " + c.fa + "</small>").join("") + '<div class="r"><span><b>L\'Oltre</b></span><span class="b"><i style="width:' + (G.super ? 100 : 0) + '%"></i></span><span>' + (G.super ? "sì" : "—") + '</span></div><small>il quattordicesimo elemento: arriva solo dopo la grande sfida</small>'; } if (v === "sx") ROTT -= Math.PI / 4; if (v === "dx") ROTT += Math.PI / 4; if (v === "piu") zoom(1.2); if (v === "meno") zoom(1 / 1.2); };
+  try { document.getElementById("stanzaNome").value = localStorage.getItem("ldn_stanza") || ""; document.getElementById("mioNome").value = localStorage.getItem("ldn_nome") || ""; } catch (e) {}
   document.getElementById("vai").onclick = prima_di_partire; document.getElementById("entra").onclick = parti; document.getElementById("stEsci").onclick = esci; document.getElementById("ancora").onclick = parti;
   let n = 0; const nomi = Object.keys(SRC); nomi.forEach(k => { const im = new Image(); im.onload = () => { if (++n === nomi.length) requestAnimationFrame(giro); }; im.src = SRC[k]; IMG[k] = im; });
   window.claude?.hot?.snapshot?.(() => ({ scelto }));
