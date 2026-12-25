@@ -20,6 +20,8 @@
   .scelta button.si { border-color: #f3d98a; background: #23211a; }
   .vai { background: #f3d98a; color: #1a1608; border: 0; border-radius: 10px; padding: 12px 34px; font: inherit; font-size: 20px; cursor: pointer; }
   .piccolo { font-size: 13px !important; color: #8f8a7a !important; }
+  #cap { position: fixed; right: 8px; bottom: 60px; width: min(330px, 92vw); max-height: 72vh; overflow-y: auto; background: rgba(12,13,17,.94); border: 1px solid #4a4638; border-radius: 10px; padding: 10px 12px; font-size: 13px; touch-action: pan-y; }
+  #cap b { color: #f3d98a; } #cap .r { display: grid; grid-template-columns: 78px 1fr 38px; gap: 6px; align-items: center; margin: 4px 0; } #cap .b { height: 7px; background: #2a2b31; border-radius: 4px; overflow: hidden; } #cap .b i { display: block; height: 100%; background: #f3d98a; } #cap small { color: #8f8a7a; }
   #vista { position: fixed; right: 8px; bottom: 8px; display: flex; gap: 6px; }
   #vista button { width: 44px; height: 44px; border-radius: 22px; border: 1px solid #5a5647; background: rgba(20,20,24,.7); color: #f3d98a; font-size: 22px; cursor: pointer; }
   .nascosto { display: none !important; }
@@ -30,11 +32,12 @@
 <canvas id="c"></canvas>
 
 <div id="vista" class="nascosto">
-  <button data-v="sx" title="Gira la vista a sinistra">⟲</button><button data-v="dx" title="Gira la vista a destra">⟳</button><button data-v="meno" title="Allontana">−</button><button data-v="piu" title="Avvicina">+</button>
+  <button data-v="cap" title="Le tue capacità">☰</button><button data-v="sx" title="Gira la vista a sinistra">⟲</button><button data-v="dx" title="Gira la vista a destra">⟳</button><button data-v="meno" title="Allontana">−</button><button data-v="piu" title="Avvicina">+</button>
 </div>
+<div id="cap" class="nascosto"></div>
 <div class="velo" id="menu">
   <h1>La domanda nascosta</h1>
-  <p>Scegli chi essere. Ognuno ha il suo passo, la sua storia e la sua domanda nascosta: cinque buste, cinque parole, poi la porta.</p>
+  <p>Scegli chi essere. Ognuno parte con un dono e una domanda nascosta. Segui gli indizi (i «?»), trova le cinque parole, raccogli le luci colorate: ogni luce fa crescere una delle tredici capacità. Poi, alla porta, la grande sfida.</p>
   <div class="scelta" id="scelta"></div>
   <p id="info"></p>
   <button class="vai" id="vai">Gioca</button>
@@ -85,10 +88,47 @@ const PG = {
               storia: "Hai sempre una musica in testa. Stanotte provi a sentire che cosa c'è sotto.", domanda: ["Che", "musica", "resta", "nel", "silenzio?"] },
 };
 const ORDINE = Object.keys(PG);
+// Le tredici capacità. Undici sono il dono di un personaggio (lui parte già al 90%), due non le ha nessuno: si imparano per strada.
+const CAP = [
+  { k: "vista",    nome: "Vista",    di: "fabrizio", fa: "vedi più lontano nel buio" },
+  { k: "viaggio",  nome: "Viaggio",  di: "michela",  fa: "niente ti trattiene e niente ti rallenta" },
+  { k: "cuore",    nome: "Cuore",    di: "jay",      fa: "hai più cuori" },
+  { k: "forza",    nome: "Forza",    di: "pia",      fa: "il tuo colpo pesa di più" },
+  { k: "costanza", nome: "Costanza", di: "lucia",    fa: "i cuori ti tornano da soli" },
+  { k: "ingegno",  nome: "Ingegno",  di: "lello",    fa: "riconosci le illusioni da lontano" },
+  { k: "eleganza", nome: "Eleganza", di: "gio",      fa: "dopo un colpo resti protetto più a lungo" },
+  { k: "sogno",    nome: "Sogno",    di: "alice",    fa: "le cose vengono verso di te" },
+  { k: "calma",    nome: "Calma",    di: "gp",       fa: "il tuo colpo attraversa i nemici" },
+  { k: "passo",    nome: "Passo",    di: "stefania", fa: "cammini più svelto" },
+  { k: "ritmo",    nome: "Ritmo",    di: "nicolas",  fa: "la lanterna spara più fitto" },
+  { k: "intuito",  nome: "Intuito",  di: "",         fa: "gli indizi ti indicano la strada più a lungo" },
+  { k: "coraggio", nome: "Coraggio", di: "",         fa: "i nemici esitano di più davanti a te" },
+];
+// come parla l'indizio a ciascuno
+const VOCE = { fabrizio: "Non fidarti di quello che sembra.", michela: "La strada conta più dell'arrivo.", jay: "Con calma, un passo alla volta.", pia: "Non chiedere il permesso.", lucia: "Segui quello che non cambia.",
+  lello: "Guarda come è costruito.", gio: "Con stile, senza fretta.", alice: "Fidati del sogno.", gp: "Respira, poi muoviti.", stefania: "Non pensarci troppo: vai.", nicolas: "Ascolta il ritmo." };
+const ST = {};
+function stat() {
+  const f = k => G.cap[k] / 100;
+  ST.luce = .8 + .6 * f("vista"); ST.vel = .85 + .45 * f("passo"); ST.vita = Math.round(4 + 5 * f("cuore")); ST.danno = f("forza") >= .95 ? 3 : f("forza") >= .5 ? 2 : 1; ST.ric = .34 - .2 * f("ritmo");
+  ST.cura = f("costanza") < .3 ? 0 : 80 - 50 * f("costanza"); ST.ingegno = 70 + 350 * f("ingegno"); ST.scudo = 1.5 + 2.5 * f("eleganza"); ST.raggio = 48 + 110 * f("sogno"); ST.trapassa = f("calma") >= .6;
+  ST.resist = f("viaggio"); ST.intuito = f("intuito"); ST.attesa = 1 + 1.6 * f("coraggio");
+  if (G.super) { ST.vel *= 1.5; ST.luce *= 1.7; ST.ric = .09; ST.danno = 3; ST.trapassa = true; ST.raggio = 260; }
+  G.consap = Math.round(CAP.reduce((a, c) => a + G.cap[c.k], 0) / CAP.length);
+}
+const VENTI = ["est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest", "nord", "nord-est"];
+const verso = (dx, dy) => VENTI[((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8];
+const COSA = { torre: "una vecchia macchina arrugginita", matita: "una matita gigante", roccia: "un mucchio di rocce", albero: "un ciuffo d'alberi" };
+function indica(da, a) {
+  const d = Math.hypot(a.x - da.x, a.y - da.y); let vicino = null, best = 330;
+  for (const o of ostacoli) { const q = Math.hypot(o.x - a.x, o.y - a.y); if (q < best && o.x > 150 && o.x < MW - 150 && o.y > 150 && o.y < MH - 150) { best = q; vicino = o; } }
+  return "verso " + verso(a.x - da.x, a.y - da.y) + (d < 500 ? ", a pochi passi" : d < 1000 ? ", non lontano" : ", lontano") + (vicino ? ", vicino a " + COSA[vicino.tipo] : "");
+}
 
 // ---------------------------------------------------------------- gli archetipi
 // tinta = colore che vela la sagoma d'ombra; i «travestiti» non fanno danno ma ti portano via
 const ARCH = {
+  sfida:      { nome: "L'OMBRA DI TE", tinta: "#0a0a12", vita: 30, vel: 128, danno: 1, scala: 1.75, frase: "È fatta di tutto quello che non hai ancora guardato." },
   paura:      { nome: "PAURA",      tinta: "#4a7cff", vita: 1, vel: 118, danno: 1, scala: .9,  frase: "La paura corre più di te. Guardala e colpiscila." },
   rabbia:     { nome: "RABBIA",     tinta: "#ff4a3a", vita: 2, vel: 80,  danno: 1, scala: 1.0, frase: "La rabbia carica a scatti: spostati di lato." },
   collera:    { nome: "COLLERA",    tinta: "#8e1010", vita: 5, vel: 55,  danno: 1, scala: 1.6, frase: "La collera è lenta e grossa. Ci vuole pazienza." },
@@ -103,9 +143,9 @@ const ARCH = {
 // ---------------------------------------------------------------- mondo
 const MW = 2600, MH = 1900;
 function casuale(seme) { let s = seme; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
-let ostacoli, nemici, buste, colpi, scintille, porta, G, visti;
+let ostacoli, nemici, buste, colpi, scintille, porta, G, visti, frammenti, indizi;
 function nuovoMondo() {
-  const pg = PG[scelto], r = casuale(4217 + ORDINE.indexOf(scelto) * 977);
+  const pg = PG[scelto], r = casuale(1 + Math.floor(Math.random() * 2147483000));   // ogni partita è diversa
   ostacoli = []; nemici = []; buste = []; colpi = []; scintille = []; visti = {};
   const libero = (x, y, d) => Math.hypot(x - 300, y - 300) > 260 && ostacoli.every(o => Math.hypot(o.x - x, o.y - y) > o.r + d);
   const metti = (tipo, n, h, rr) => { for (let i = 0, t = 0; i < n && t < 900; t++) { const x = 120 + r() * (MW - 240), y = 160 + r() * (MH - 260); if (libero(x, y, rr + 40)) { ostacoli.push({ tipo, x, y, h: h * (0.85 + r() * 0.3), r: rr }); i++; } } };
@@ -117,13 +157,21 @@ function nuovoMondo() {
   ostacoli = ostacoli.filter(o => Math.hypot(o.x - porta.x, o.y - porta.y) > 200);
   // le cinque buste vere, lontane fra loro
   const posti = [[900, 420], [2150, 380], [520, 1380], [1500, 1050], [2250, 1150]];
-  posti.forEach((p, i) => { let x = p[0], y = p[1]; for (let t = 0; t < 60 && !libero(x, y, 50); t++) { x = p[0] + (r() - .5) * 300; y = p[1] + (r() - .5) * 300; } buste.push({ x, y, parola: pg.domanda[i], presa: false }); });
-  const nasci = (tipo, x, y) => { const a = ARCH[tipo]; for (let t = 0; t < 200 && (!libero(x, y, 50) || Math.hypot(x - 300, y - 300) < 820); t++) { x += (r() - .2) * 220; y += (r() - .2) * 220; x = Math.min(MW - 150, Math.max(150, x)); y = Math.min(MH - 150, Math.max(180, y)); } nemici.push({ tipo, x, y, vita: a.vita, t: r() * 6, cd: 0, svelata: tipo !== "illusione" }); };
+  posti.forEach((p, i) => { let x = p[0] + (r() - .5) * 420, y = p[1] + (r() - .5) * 420; for (let t = 0; t < 60 && !libero(x, y, 50); t++) { x = p[0] + (r() - .5) * 300; y = p[1] + (r() - .5) * 300; } buste.push({ x, y, parola: pg.domanda[i], presa: false }); });
+  const nasci = (tipo, x, y) => { const a = ARCH[tipo]; x += (r() - .5) * 500; y += (r() - .5) * 500; for (let t = 0; t < 200 && (!libero(x, y, 50) || Math.hypot(x - 300, y - 300) < 820); t++) { x += (r() - .2) * 220; y += (r() - .2) * 220; x = Math.min(MW - 150, Math.max(150, x)); y = Math.min(MH - 150, Math.max(180, y)); } nemici.push({ tipo, x, y, vita: a.vita, t: r() * 6, cd: 0, svelata: tipo !== "illusione" }); };
   [["paura", 760, 620], ["paura", 1800, 300], ["paura", 1250, 1500], ["rabbia", 1100, 380], ["rabbia", 2050, 900], ["rabbia", 700, 1150],
    ["collera", 1500, 800], ["collera", 2200, 1450], ["illusione", 1300, 620], ["illusione", 420, 900], ["illusione", 1900, 1300],
    ["fede", 1750, 620], ["sicurezza", 950, 1500], ["sicurezza", 2300, 700], ["tempo", 2400, 1700], ["gioia", 600, 620], ["gioia", 1650, 1450], ["tristezza", 1200, 1100], ["tristezza", 2000, 520]]
    .forEach(n => nasci(...n));
-  G = { x: 300, y: 300, vx: 0, vy: 0, verso: 1, mira: [1, 0], vita: pg.vita, luce: 1, dest: null, curaT: 0, ferita: 0, passo: 0, prese: 0, t: 0, ricarica: 0, msg: "", msgT: 0, finita: false };
+  G = { x: 300, y: 300, vx: 0, vy: 0, verso: 1, mira: [1, 0], vita: 5, luce: 1, dest: null, curaT: 0, cap: {}, consap: 0, guida: null, sfida: 0, super: false, ferita: 0, passo: 0, prese: 0, t: 0, ricarica: 0, msg: "", msgT: 0, finita: false };
+  // capacità di partenza: il dono del personaggio al 90%, il resto basso e ogni volta un po' diverso
+  CAP.forEach(c => G.cap[c.k] = c.di === scelto ? 90 : Math.round(10 + r() * 22)); stat(); G.vita = ST.vita;
+  // frammenti di consapevolezza: due per capacità; presi tutti, ogni capacità arriva al 100%
+  frammenti = [];
+  CAP.forEach((c, ci) => { for (let q = 0; q < 2; q++) { let x = 0, y = 0; for (let t = 0; t < 300; t++) { x = 160 + r() * (MW - 320); y = 200 + r() * (MH - 340); if (libero(x, y, 40) && Math.hypot(x - 300, y - 300) > 330 && frammenti.every(f => Math.hypot(f.x - x, f.y - y) > 170)) break; } frammenti.push({ x, y, k: c.k, ci, piu: (100 - G.cap[c.k]) / 2, presa: false }); } });
+  // indizi: il primo vicino alla partenza, gli altri a metà strada fra una parola e la successiva
+  indizi = [];
+  buste.forEach((b, i) => { const da = i ? buste[i - 1] : { x: 300, y: 300 }; let x = da.x + (b.x - da.x) * (i ? .42 : .3) + (r() - .5) * 160, y = da.y + (b.y - da.y) * (i ? .42 : .3) + (r() - .5) * 160; for (let t = 0; t < 80 && !libero(x, y, 40); t++) { x += (r() - .5) * 160; y += (r() - .5) * 160; } if (i === 0) { x = 430 + r() * 60; y = 360 + r() * 60; } indizi.push({ x, y, i, letto: false }); });
 }
 
 // ---------------------------------------------------------------- comandi
@@ -189,7 +237,7 @@ function passo(dt) {
   G.t += dt; G.ricarica -= dt; G.ferita -= dt; G.msgT -= dt;
   // --- movimento
   let ax = (tasti.KeyD || tasti.ArrowRight ? 1 : 0) - (tasti.KeyA || tasti.ArrowLeft ? 1 : 0), ay = (tasti.KeyS || tasti.ArrowDown ? 1 : 0) - (tasti.KeyW || tasti.ArrowUp ? 1 : 0);
-  const pg = PG[G.chi], CO = Math.cos(ROT), SI = Math.sin(ROT);
+  const pg = Object.assign({}, PG[G.chi], ST), CO = Math.cos(ROT), SI = Math.sin(ROT); if (G.guida) { G.guida.t -= dt; if (G.guida.t <= 0) G.guida = null; }
   ROTT += ((tasti.KeyE ? 1 : 0) - (tasti.KeyQ ? 1 : 0)) * dt * 1.8; ROT += (ROTT - ROT) * Math.min(1, dt * 9);
   if (ax || ay) { const tx = ax * CO + ay * SI, ty = -ax * SI + ay * CO; ax = tx; ay = ty; }
   if (ax || ay) G.dest = null;
@@ -203,8 +251,8 @@ function passo(dt) {
     if (am && n.tipo === 'gioia' && d < 70) { n.vita = 0; n.dono = 2; }
     if (am && n.tipo === 'illusione' && d < 420) n.svelata = true;
     if (am) continue;
-    if ((n.tipo === "fede" || n.tipo === "gioia") && d < 300 && d > 30) { const f = (n.tipo === "fede" ? 150 : 110) * (1 - d / 300); tirox += (n.x - G.x) / d * f; tiroy += (n.y - G.y) / d * f; }
-    if (n.tipo === "sicurezza" && d < 170) vel *= .42;
+    if ((n.tipo === "fede" || n.tipo === "gioia") && d < 300 && d > 30) { const f = (n.tipo === "fede" ? 150 : 110) * (1 - d / 300) * (1 - .9 * ST.resist); tirox += (n.x - G.x) / d * f; tiroy += (n.y - G.y) / d * f; }
+    if (n.tipo === "sicurezza" && d < 170) vel *= .42 + .58 * ST.resist;
     if (n.tipo === "tristezza" && d < 240) G.luce = Math.max(.35, G.luce - dt * .9);
     if (d < 330 && n.svelata && !visti[n.tipo]) { visti[n.tipo] = 1; dire(ARCH[n.tipo].nome + " — " + ARCH[n.tipo].frase); }
   }
@@ -243,8 +291,8 @@ function passo(dt) {
   for (const n of nemici) {
     const a = ARCH[n.tipo], dx = G.x - n.x, dy = G.y - n.y, d = Math.hypot(dx, dy) || 1; n.t += dt; n.cd -= dt;
     if (n.tipo === pg.amico) continue;
-    if (!n.svelata) { if (d < 70) { n.svelata = true; visti.illusione = 1; dire(a.nome + " — " + a.frase); suono(160, .3, "sawtooth", .05, 90); } continue; }
-    if (!n.sveglio) { if (d < 400 && G.t > 10) { n.sveglio = true; n.attesa = 1.3; suono(220, .15, 'sine', .04, 330); } else if (n.tipo !== 'tempo' || G.t < 40) continue; }
+    if (!n.svelata) { if (d < ST.ingegno) { n.svelata = true; visti.illusione = 1; dire(a.nome + " — " + a.frase); suono(160, .3, "sawtooth", .05, 90); } continue; }
+    if (!n.sveglio) { if (d < 400 && G.t > 10) { n.sveglio = true; n.attesa = ST.attesa; suono(220, .15, 'sine', .04, 330); } else if (n.tipo !== 'tempo' || G.t < 40) continue; }
     if (n.attesa > 0) { n.attesa -= dt; continue; }
     let v = a.vel; if (n.tipo === "rabbia") v = (n.t % 2.6 < .6) ? 250 : 20; if (n.tipo !== "tempo" && d > 620) { n.sveglio = false; v = 0; }
     if (v) { const px = n.x + dx / d * v * dt, py = n.y + dy / d * v * dt; if (n.tipo === "tempo" || !ostacoli.some(o => Math.hypot(o.x - px, (o.y - py) * 1.6) < o.r + 10)) { n.x = px; n.y = py; } else { n.x += -dy / d * v * dt; n.y += dx / d * v * dt; } }
@@ -253,11 +301,21 @@ function passo(dt) {
       if (n.tipo === "tempo") { n.x = G.x + (Math.random() < .5 ? -1 : 1) * 700; n.y = G.y + (Math.random() - .5) * 600; }
     }
   }
-  nemici = nemici.filter(n => { if (n.vita > 0) return true; if (n.tipo === "gioia") { G.vita = Math.min(pg.vita, G.vita + (n.dono || 1)); dire(n.dono ? "La gioia ti abbraccia e ti lascia due cuori." : "La gioia se ne va, e ti lascia un cuore."); suono(660, .3, "sine", .06, 990); } for (let i = 0; i < 14; i++) scintille.push({ x: n.x, y: n.y - 40, vx: (Math.random() - .5) * 300, vy: (Math.random() - .5) * 300, t: .7, col: ARCH[n.tipo].tinta }); return false; });
+  nemici = nemici.filter(n => { if (n.vita > 0) return true;
+    if (n.tipo === "sfida") { G.super = true; G.sfida = 2; stat(); G.vita = ST.vita; nemici.forEach(m => { if (m !== n) m.vita = 0; }); dire("Hai guardato la tua ombra fino in fondo. Il quattordicesimo elemento è tuo: l'Oltre. Adesso attraversa la porta."); suono(392, .5, "sine", .08, 784); setTimeout(() => suono(784, .8, "sine", .08, 1568), 350); } if (n.tipo === "gioia" && !G.super) { G.vita = Math.min(pg.vita, G.vita + (n.dono || 1)); dire(n.dono ? "La gioia ti abbraccia e ti lascia due cuori." : "La gioia se ne va, e ti lascia un cuore."); suono(660, .3, "sine", .06, 990); } for (let i = 0; i < 14; i++) scintille.push({ x: n.x, y: n.y - 40, vx: (Math.random() - .5) * 300, vy: (Math.random() - .5) * 300, t: .7, col: ARCH[n.tipo].tinta }); return false; });
   for (const s of scintille) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; } scintille = scintille.filter(s => s.t > 0);
   // --- buste e porta
-  for (const b of buste) if (!b.presa && Math.hypot(b.x - G.x, b.y - G.y) < 48) { b.presa = true; G.prese++; suono(660, .12, "sine", .07, 1320); setTimeout(() => suono(990, .2, "sine", .06, 1480), 110); dire("Hai trovato una parola: «" + b.parola + "»" + (G.prese === 5 ? ". Ora cerca la porta." : "")); if (G.prese === 5) porta.aperta = true; }
-  if (porta.aperta && !G.finita && Math.hypot(porta.x - G.x, porta.y - G.y) < 60) fine(true);
+  for (const b of buste) if (!b.presa && Math.hypot(b.x - G.x, b.y - G.y) < ST.raggio) { b.presa = true; G.prese++; suono(660, .12, "sine", .07, 1320); setTimeout(() => suono(990, .2, "sine", .06, 1480), 110); dire("Hai trovato una parola: «" + b.parola + "»" + (G.prese === 5 ? ". Ora cerca la porta: è " + indica(G, porta) + "." : "")); if (G.prese === 5) porta.aperta = true; }
+  for (const f of frammenti) if (!f.presa) { const d = Math.hypot(f.x - G.x, f.y - G.y); if (d < ST.raggio * 2.2 && d > 4) { f.x += (G.x - f.x) / d * 140 * dt * ST.raggio / 100; f.y += (G.y - f.y) / d * 140 * dt * ST.raggio / 100; }
+    if (d < ST.raggio) { f.presa = true; const c = CAP[f.ci], v0 = ST.vita; G.cap[f.k] = Math.min(100, Math.round(G.cap[f.k] + f.piu)); stat(); if (ST.vita > v0) G.vita += ST.vita - v0; suono(523, .1, "sine", .06, 1046); setTimeout(() => suono(784, .18, "sine", .05, 1568), 90);
+      const tutti = frammenti.every(x => x.presa); dire(tutti ? "Hai raccolto tutta la consapevolezza: le tredici capacità sono al massimo. Resta la grande sfida." : c.nome + (c.di ? " (il dono di " + PG[c.di].nome + ")" : "") + " sale a " + G.cap[f.k] + "%: " + c.fa + ". Consapevolezza " + G.consap + "%."); } }
+  for (const z of indizi) if (Math.hypot(z.x - G.x, z.y - G.y) < 60 && (!z.letto || G.msgT <= 0) && G.t - (z.quando || -9) > 6) { z.letto = true; z.quando = G.t; const b = buste[z.i]; suono(440, .2, "triangle", .05, 660);
+      if (b.presa) dire("Indizio: questa parola l'hai già trovata. Cerca il prossimo segno."); else { dire("Indizio — " + VOCE[G.chi] + " La parola è " + indica(z, b) + "."); G.guida = { x: b.x, y: b.y, t: 5 + 30 * ST.intuito }; } }
+  const allaPorta = Math.hypot(porta.x - G.x, porta.y - G.y) < 70;
+  if (porta.aperta && allaPorta && !G.finita) {
+    if (G.super) fine(true);
+    else if (!G.sfida) { G.sfida = 1; const a = ARCH.sfida; nemici.push({ tipo: "sfida", x: porta.x - 40, y: porta.y - 260, vita: Math.round(18 + (100 - G.consap) * .6), t: 0, cd: 0, svelata: true, sveglio: true, attesa: 2.2 }); G.x -= 120; G.dest = null; dire("LA GRANDE SFIDA — Dalla porta esce la tua ombra. Più sei consapevole, più è debole (ora " + G.consap + "%)."); suono(110, .8, "sawtooth", .08, 55); }
+  }
   if (!porta.aperta && Math.hypot(porta.x - G.x, porta.y - G.y) < 90) dire("La porta è chiusa. Mancano " + (5 - G.prese) + " parole.");
   if (G.vita <= 0 && !G.finita) fine(false);
 }
@@ -272,6 +330,8 @@ function disegna() {
   if (G.dest) { dritto(G.dest.x, G.dest.y); cx.strokeStyle = 'rgba(255,230,150,' + (.45 + .25 * Math.sin(G.t * 8)) + ')'; cx.lineWidth = 3; cx.beginPath(); cx.ellipse(G.dest.x, G.dest.y, 20, 12, 0, 0, 7); cx.stroke(); }
   for (const o of ostacoli) cose.push({ x: o.x, y: o.y, f: () => sprite(IMG[o.tipo], o.x, o.y + (o.tipo === "albero" ? 40 : 14), o.h, 1, 1, o.tipo === "albero" ? .8 : .93) });
   for (const b of buste) if (!b.presa) cose.push({ x: b.x, y: b.y, f: () => sprite(IMG.busta, b.x, b.y + 8 + Math.sin(G.t * 3 + b.x) * 3, 64, 1, 1, .8) });
+  for (const f of frammenti) if (!f.presa) cose.push({ x: f.x, y: f.y, f: () => { const h = (f.ci * 27.7) % 360, yy = f.y - 26 + Math.sin(G.t * 3 + f.ci) * 5, g = cx.createRadialGradient(f.x, yy, 1, f.x, yy, 26); g.addColorStop(0, "hsla(" + h + ",90%,88%,1)"); g.addColorStop(.35, "hsla(" + h + ",90%,60%,.75)"); g.addColorStop(1, "hsla(" + h + ",90%,60%,0)"); cx.fillStyle = g; cx.fillRect(f.x - 26, yy - 26, 52, 52); cx.fillStyle = "rgba(0,0,0,.3)"; cx.beginPath(); cx.ellipse(f.x, f.y, 9, 4, 0, 0, 7); cx.fill(); } });
+  for (const z of indizi) cose.push({ x: z.x, y: z.y, f: () => { const al = z.letto ? .45 : .7 + .3 * Math.sin(G.t * 4 + z.i); cx.strokeStyle = "rgba(255,230,150," + al + ")"; cx.lineWidth = 3; cx.beginPath(); cx.ellipse(z.x, z.y, 30, 18, 0, 0, 7); cx.stroke(); cx.font = "bold 40px Georgia"; cx.textAlign = "center"; cx.fillStyle = "rgba(255,240,180," + al + ")"; cx.fillText("?", z.x, z.y - 22 + Math.sin(G.t * 2 + z.i) * 3); } });
   cose.push({ x: porta.x, y: porta.y, f: () => { sprite(IMG.porta, porta.x, porta.y + 10, 230, 1, porta.aperta ? 1 : .55); if (porta.aperta) { const g = cx.createRadialGradient(porta.x, porta.y - 80, 5, porta.x, porta.y - 80, 190); g.addColorStop(0, "rgba(255,220,120,.55)"); g.addColorStop(1, "rgba(255,220,120,0)"); cx.fillStyle = g; cx.fillRect(porta.x - 200, porta.y - 280, 400, 400); } } });
   for (const n of nemici) cose.push({ x: n.x, y: n.y, f: () => {
     const a = ARCH[n.tipo];
@@ -290,14 +350,19 @@ function disegna() {
   for (const s of scintille) { dritto(s.x, s.y); cx.globalAlpha = Math.min(1, s.t * 2.5); cx.fillStyle = s.col; cx.fillRect(s.x - 2, s.y - 2, 4, 4); } cx.globalAlpha = 1;
   // --- il buio: si vede solo dove arriva la lanterna (e un poco intorno a colpi, buste e porta aperta)
   if (buio.width !== W) { buio.width = W; buio.height = H; }
-  const k = buio.getContext("2d"); k.setTransform(1, 0, 0, 1, 0, 0); k.globalCompositeOperation = "source-over"; k.fillStyle = "rgba(3,4,8,.90)"; k.fillRect(0, 0, W, H); k.globalCompositeOperation = "destination-out";
+  const k = buio.getContext("2d"); k.setTransform(1, 0, 0, 1, 0, 0); k.globalCompositeOperation = "source-over"; k.fillStyle = G.super ? "rgba(3,4,8,.22)" : "rgba(3,4,8,.90)"; k.fillRect(0, 0, W, H); k.globalCompositeOperation = "destination-out";
   const buca = (wx, wy, r, f = 1) => { const p = scr(wx, wy), x = p.x, y = p.y, R = r * Z; const g = k.createRadialGradient(x, y, R * .15, x, y, R); g.addColorStop(0, "rgba(0,0,0," + f + ")"); g.addColorStop(1, "rgba(0,0,0,0)"); k.fillStyle = g; k.fillRect(x - R, y - R, R * 2, R * 2); };
-  buca(G.x, G.y - 40, (400 * G.luce + 40) * PG[G.chi].luce); for (const c of colpi) buca(c.x, c.y, 120, .8); for (const b of buste) if (!b.presa) buca(b.x, b.y, 90, .55); for (const n of nemici) if (!n.svelata) buca(n.x, n.y, 90, .55); else if (n.tipo === "fede" || n.tipo === "gioia") buca(n.x, n.y - 40, 150, .6); if (porta.aperta) buca(porta.x, porta.y - 80, 260, .9);
+  buca(G.x, G.y - 40, (400 * G.luce + 40) * ST.luce); for (const f of frammenti) if (!f.presa) buca(f.x, f.y - 26, 70, .5); for (const z of indizi) buca(z.x, z.y - 10, 95, z.letto ? .35 : .6); for (const c of colpi) buca(c.x, c.y, 120, .8); for (const b of buste) if (!b.presa) buca(b.x, b.y, 90, .55); for (const n of nemici) if (!n.svelata) buca(n.x, n.y, 90, .55); else if (n.tipo === "fede" || n.tipo === "gioia") buca(n.x, n.y - 40, 150, .6); if (porta.aperta) buca(porta.x, porta.y - 80, 260, .9);
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(buio, 0, 0);
   // --- scritte sopra
   const u = Math.max(1, W / 900);
-  cx.font = (20 * u) + "px Georgia"; cx.textAlign = "left"; cx.fillStyle = "#ff6b5a"; cx.fillText("♥".repeat(Math.max(0, G.vita)) + "♡".repeat(Math.max(0, PG[G.chi].vita - G.vita)), 14 * u, 30 * u);
-  cx.textAlign = "right"; cx.fillStyle = "#f3d98a"; cx.fillText(buste.map(b => b.presa ? b.parola : "·····").join("  "), W - 14 * u, 30 * u);
+  cx.font = (20 * u) + "px Georgia"; cx.textAlign = "left"; cx.fillStyle = "#ff6b5a"; cx.fillText("♥".repeat(Math.max(0, G.vita)) + "♡".repeat(Math.max(0, ST.vita - G.vita)), 14 * u, 30 * u);
+  // consapevolezza, bussola e freccia dell'indizio
+  cx.textAlign = "center"; cx.font = (14 * u) + "px Georgia"; cx.fillStyle = "#cfc8b4"; cx.fillText(G.super ? "L'OLTRE" : "consapevolezza " + G.consap + "%", W / 2, 58 * u);
+  cx.fillStyle = "rgba(255,255,255,.15)"; cx.fillRect(W / 2 - 90 * u, 64 * u, 180 * u, 5 * u); cx.fillStyle = G.super ? "#fff3c4" : "#f3d98a"; cx.fillRect(W / 2 - 90 * u, 64 * u, 180 * u * G.consap / 100, 5 * u);
+  { const bx = W / 2, by = 96 * u, br = 15 * u; cx.strokeStyle = "rgba(255,255,255,.35)"; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(bx, by, br, 0, 7); cx.stroke(); cx.fillStyle = "#ff8a6b"; cx.font = "bold " + (12 * u) + "px Georgia"; cx.fillText("N", bx + Math.sin(ROT) * br * 1.6, by - Math.cos(ROT) * br * 1.6 + 4 * u); cx.strokeStyle = "#ff8a6b"; cx.lineWidth = 2.5; cx.beginPath(); cx.moveTo(bx, by); cx.lineTo(bx + Math.sin(ROT) * br * .9, by - Math.cos(ROT) * br * .9); cx.stroke(); }
+  if (G.guida) { const p = scr(G.guida.x, G.guida.y), dx = p.x - W / 2, dy = p.y - H / 2, q = Math.hypot(dx, dy); if (q > 150 * u) { const an = Math.atan2(dy, dx), rr = Math.min(W, H) * .36, ax2 = W / 2 + Math.cos(an) * rr, ay2 = H / 2 + Math.sin(an) * rr; cx.save(); cx.translate(ax2, ay2); cx.rotate(an); cx.globalAlpha = Math.min(1, G.guida.t) * (.65 + .3 * Math.sin(G.t * 6)); cx.fillStyle = "#fff3c4"; cx.beginPath(); cx.moveTo(22 * u, 0); cx.lineTo(-10 * u, -13 * u); cx.lineTo(-4 * u, 0); cx.lineTo(-10 * u, 13 * u); cx.closePath(); cx.fill(); cx.restore(); cx.globalAlpha = 1; } }
+  cx.font = (20 * u) + "px Georgia"; cx.textAlign = "right"; cx.fillStyle = "#f3d98a"; cx.fillText(buste.map(b => b.presa ? b.parola : "·····").join("  "), W - 14 * u, 30 * u);
   if (G.msgT > 0) { cx.globalAlpha = Math.min(1, G.msgT); cx.textAlign = "center"; cx.font = "italic " + (19 * u) + "px Georgia"; const righe = spezza(G.msg, W * .86); righe.forEach((r, i) => { const y = H - (26 + (righe.length - 1 - i) * 26) * u - 58; cx.strokeStyle = "rgba(0,0,0,.85)"; cx.lineWidth = 5; cx.strokeText(r, W / 2, y); cx.fillStyle = "#fff3c4"; cx.fillText(r, W / 2, y); }); cx.globalAlpha = 1; }
 }
 function spezza(t, larg) { const p = t.split(" "); const r = []; let c = ""; for (const w of p) { if (cx.measureText(c + " " + w).width > larg && c) { r.push(c); c = w; } else c = c ? c + " " + w : w; } if (c) r.push(c); return r; }
@@ -307,20 +372,20 @@ let prima = 0, inGioco = false;
 function giro(t) { const dt = Math.min(.05, (t - prima) / 1000 || 0); prima = t; if (inGioco) { if (!G.finita) passo(dt); disegna(); } requestAnimationFrame(giro); }
 function fine(vinto) {
   G.finita = true; fuoco = false; dito = null;
-  document.getElementById("fineTitolo").textContent = vinto ? "La porta si apre" : "La lanterna si spegne";
-  document.getElementById("fineTesto").textContent = vinto ? "Dietro la porta non c'è un tesoro. C'è la domanda che stavi cercando:" : "Le parole trovate finora: " + (buste.filter(b => b.presa).map(b => b.parola).join(" ") || "nessuna") + ".";
+  document.getElementById("fineTitolo").textContent = vinto ? "Hai raggiunto l'Oltre" : "La lanterna si spegne";
+  document.getElementById("fineTesto").textContent = vinto ? "Consapevolezza " + G.consap + "%. Hai affrontato la tua ombra e hai avuto il quattordicesimo elemento. Dietro la porta c'è la domanda che stavi cercando:" : "Le parole trovate finora: " + (buste.filter(b => b.presa).map(b => b.parola).join(" ") || "nessuna") + ".";
   document.getElementById("domanda").textContent = vinto ? "«" + PG[G.chi].domanda.join(" ") + "»" : "";
   document.getElementById("fineNota").textContent = vinto ? "Questa era la domanda di " + PG[G.chi].nome + ". Ogni personaggio ne ha una diversa: prova con un altro." : "Riprova: non tutti i nemici vanno colpiti, qualcuno va solo evitato.";
-  document.getElementById("fine").classList.remove("nascosto"); document.getElementById("vista").classList.add("nascosto"); if (vinto) { suono(523, .3, "sine", .07); setTimeout(() => suono(659, .3, "sine", .07), 200); setTimeout(() => suono(784, .6, "sine", .07), 400); }
+  document.getElementById("fine").classList.remove("nascosto"); document.getElementById("vista").classList.add("nascosto"); document.getElementById("cap").classList.add("nascosto"); if (vinto) { suono(523, .3, "sine", .07); setTimeout(() => suono(659, .3, "sine", .07), 200); setTimeout(() => suono(784, .6, "sine", .07), 400); }
 }
 let scelto = "fabrizio";
-function parti() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} nuovoMondo(); G.chi = scelto; inGioco = true; document.getElementById("menu").classList.add("nascosto"); document.getElementById("vista").classList.remove("nascosto"); ROT = ROTT = 0; document.getElementById("fine").classList.add("nascosto"); dire(PG[scelto].storia + " Tocca il punto dove vuoi andare: qui vicino non c'è nessuno."); setTimeout(() => { if (inGioco && !G.finita && G.prese === 0) dire("Cerca le cinque buste. La lanterna spara da sola quando un nemico si sveglia: tu pensa a muoverti."); }, 9000); }
+function parti() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} nuovoMondo(); G.chi = scelto; inGioco = true; document.getElementById("menu").classList.add("nascosto"); document.getElementById("vista").classList.remove("nascosto"); ROT = ROTT = 0; document.getElementById("fine").classList.add("nascosto"); dire(PG[scelto].storia + " Tocca il punto dove vuoi andare. Qui vicino c'è un «?»: è il primo indizio."); setTimeout(() => { if (inGioco && !G.finita && G.prese === 0) dire("Le luci colorate sono consapevolezza: ognuna fa crescere una capacità. Il tasto ☰ in basso te le mostra."); }, 9000); }
 function avvia(stato) {
   if (stato && stato.scelto && SRC[stato.scelto]) scelto = stato.scelto;
   const box = document.getElementById("scelta");
   const info = document.getElementById("info"), mostra = () => { const p = PG[scelto]; info.innerHTML = "<b>" + p.nome + ", " + p.ruolo + "</b> — " + p.tratto + "<br><i>" + p.storia + "</i>"; };
   ORDINE.forEach(k => { const b = document.createElement("button"); b.innerHTML = '<img alt="" src="' + SRC[k] + '">' + PG[k].nome + '<small>' + PG[k].ruolo + '</small>'; if (k === scelto) b.className = "si"; b.onclick = () => { scelto = k; [...box.children].forEach(x => x.className = ""); b.className = "si"; mostra(); }; box.appendChild(b); }); mostra();
-  document.getElementById("vista").onclick = e => { const v = e.target.dataset.v; if (v === "sx") ROTT -= Math.PI / 4; if (v === "dx") ROTT += Math.PI / 4; if (v === "piu") zoom(1.2); if (v === "meno") zoom(1 / 1.2); };
+  document.getElementById("vista").onclick = e => { const v = e.target.dataset.v; if (v === "cap") { const el = document.getElementById("cap"); if (!el.classList.toggle("nascosto")) el.innerHTML = "<b>Consapevolezza " + G.consap + "%</b> · frammenti " + frammenti.filter(f => f.presa).length + " su " + frammenti.length + CAP.map(c => '<div class="r"><span>' + c.nome + '</span><span class="b"><i style="width:' + G.cap[c.k] + '%"></i></span><span>' + G.cap[c.k] + '%</span></div><small>' + (c.di ? "il dono di " + PG[c.di].nome : "non la ha nessuno") + ": " + c.fa + "</small>").join("") + '<div class="r"><span><b>L\'Oltre</b></span><span class="b"><i style="width:' + (G.super ? 100 : 0) + '%"></i></span><span>' + (G.super ? "sì" : "—") + '</span></div><small>il quattordicesimo elemento: arriva solo dopo la grande sfida</small>'; } if (v === "sx") ROTT -= Math.PI / 4; if (v === "dx") ROTT += Math.PI / 4; if (v === "piu") zoom(1.2); if (v === "meno") zoom(1 / 1.2); };
   document.getElementById("vai").onclick = parti; document.getElementById("ancora").onclick = parti;
   let n = 0; const nomi = Object.keys(SRC); nomi.forEach(k => { const im = new Image(); im.onload = () => { if (++n === nomi.length) requestAnimationFrame(giro); }; im.src = SRC[k]; IMG[k] = im; });
   window.claude?.hot?.snapshot?.(() => ({ scelto }));
