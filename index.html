@@ -20,20 +20,25 @@
   .scelta button.si { border-color: #f3d98a; background: #23211a; }
   .vai { background: #f3d98a; color: #1a1608; border: 0; border-radius: 10px; padding: 12px 34px; font: inherit; font-size: 20px; cursor: pointer; }
   .piccolo { font-size: 13px !important; color: #8f8a7a !important; }
-  .nascosto { display: none; }
+  #vista { position: fixed; right: 8px; bottom: 8px; display: flex; gap: 6px; }
+  #vista button { width: 44px; height: 44px; border-radius: 22px; border: 1px solid #5a5647; background: rgba(20,20,24,.7); color: #f3d98a; font-size: 22px; cursor: pointer; }
+  .nascosto { display: none !important; }
   #domanda { font-size: clamp(24px, 6vw, 46px); color: #fff3c4; font-style: italic; margin: 6px 0; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 
+<div id="vista" class="nascosto">
+  <button data-v="sx" title="Gira la vista a sinistra">⟲</button><button data-v="dx" title="Gira la vista a destra">⟳</button><button data-v="meno" title="Allontana">−</button><button data-v="piu" title="Avvicina">+</button>
+</div>
 <div class="velo" id="menu">
   <h1>La domanda nascosta</h1>
   <p>Scegli chi essere. Ognuno ha il suo passo, la sua storia e la sua domanda nascosta: cinque buste, cinque parole, poi la porta.</p>
   <div class="scelta" id="scelta"></div>
   <p id="info"></p>
   <button class="vai" id="vai">Gioca</button>
-  <p class="piccolo">Tocca o clicca il punto dove vuoi andare (tieni premuto per farti seguire). La lanterna spara da sola; se tocchi un nemico, il colpo lo insegue.<br>Sul computer puoi usare anche le frecce.</p>
+  <p class="piccolo">Tocca o clicca il punto dove vuoi andare (tieni premuto per farti seguire). La lanterna spara da sola a chi ti insegue; se tocchi un nemico, il colpo lo insegue.<br>Due dita: allarga per lo zoom, ruota per girare la vista tutto intorno. Sul computer: rotella e tasti Q, E.<br>Sul computer puoi usare anche le frecce.</p>
 </div>
 
 <div class="velo nascosto" id="fine">
@@ -126,23 +131,39 @@ const tasti = {}; let dito = null, fuoco = false, puntatore = null;
 addEventListener("keydown", e => { tasti[e.code] = true; if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault(); });
 addEventListener("keyup", e => tasti[e.code] = false);
 const cv = document.getElementById("c"), cx = cv.getContext("2d");
-let W = 0, H = 0, Z = 1;
-function misura() { const d = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * d; cv.height = innerHeight * d; W = cv.width; H = cv.height; Z = Math.max(0.55, Math.min(W, H) / 760); }
+let W = 0, H = 0, Z = 1, ZB = 1, ZU = 1, ROT = 0, ROTT = 0;
+function misura() { const d = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * d; cv.height = innerHeight * d; W = cv.width; H = cv.height; ZB = Math.max(0.55, Math.min(W, H) / 760); Z = ZB * ZU; }
 addEventListener("resize", misura); misura();
-let CAMX = 0, CAMY = 0, premuto = false;
-function meta(e) { if (!inGioco || !G || G.finita) return; const d = cv.width / innerWidth; G.dest = { x: CAMX + e.clientX * d / Z, y: CAMY + e.clientY * d / Z + 10 }; }
+let premuto = false; const PT = new Map(); let DUE = null;
+// dal mondo allo schermo e ritorno: la vista sta sempre sul personaggio e puo' ruotare
+function scr(wx, wy) { const dx = wx - G.x, dy = wy - (G.y - 40), c = Math.cos(ROT), k = Math.sin(ROT); return { x: W / 2 + (dx * c - dy * k) * Z, y: H / 2 + (dx * k + dy * c) * Z }; }
+function inv(sx, sy) { const x = (sx - W / 2) / Z, y = (sy - H / 2) / Z, c = Math.cos(ROT), k = Math.sin(ROT); return { x: G.x + x * c + y * k, y: G.y - 40 - x * k + y * c }; }
+const pos = e => { const d = cv.width / innerWidth; return [e.clientX * d, e.clientY * d]; };
+const zoom = f => { ZU = Math.max(.5, Math.min(2.6, ZU * f)); Z = ZB * ZU; };
+function meta(e) { if (!inGioco || !G || G.finita) return; const p = pos(e), w = inv(p[0], p[1]); G.dest = { x: w.x, y: w.y + 10 }; }
 function tocca(e) {
-  if (!inGioco || !G || G.finita) return false; const d = cv.width / innerWidth, wx = CAMX + e.clientX * d / Z, wy = CAMY + e.clientY * d / Z;
-  let scelto = null, best = 70;
-  for (const n of nemici) { if (!n.svelata) continue; const a = ARCH[n.tipo], q = Math.hypot(n.x - wx, n.y - 50 * a.scala - wy); if (q < best * a.scala) { best = q / a.scala; scelto = n; } }
+  if (!inGioco || !G || G.finita) return false; const p = pos(e), w = inv(p[0], p[1]);
+  let scelto = null, best = 75;
+  for (const n of nemici) { if (!n.svelata) continue; const a = ARCH[n.tipo], q = Math.hypot(n.x - w.x, n.y - 50 * a.scala - w.y); if (q < best * a.scala) { best = q / a.scala; scelto = n; } }
   if (!scelto) return false;
   if (scelto.tipo === PG[G.chi].amico) { dire(ARCH[scelto.tipo].nome + " — con te è amica: non serve colpirla."); return true; }
   G.bersaglio = scelto; G.dest = null; return true;
 }
-cv.addEventListener("pointerdown", e => { if (tocca(e)) return; premuto = true; meta(e); });
-cv.addEventListener("pointermove", e => { if (premuto) meta(e); });
-const su = () => premuto = false;
+const coppia = () => { const [a, b] = [...PT.values()]; return { d: Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, a: Math.atan2(b[1] - a[1], b[0] - a[0]) }; };
+cv.addEventListener("pointerdown", e => {
+  PT.set(e.pointerId, pos(e));
+  if (PT.size === 2) { premuto = false; if (G) G.dest = null; const c = coppia(); DUE = { d: c.d, a: c.a, zu: ZU, rot: ROT }; return; }
+  if (PT.size > 2) return;
+  if (tocca(e)) return; if (G) G.bersaglio = null; premuto = true; meta(e);
+});
+cv.addEventListener("pointermove", e => {
+  if (!PT.has(e.pointerId)) return; PT.set(e.pointerId, pos(e));
+  if (PT.size === 2 && DUE) { const c = coppia(); ZU = Math.max(.5, Math.min(2.6, DUE.zu * c.d / DUE.d)); Z = ZB * ZU; let da = c.a - DUE.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; ROT = ROTT = DUE.rot + da; return; }
+  if (premuto) meta(e);
+});
+const su = e => { PT.delete(e.pointerId); if (PT.size < 2) DUE = null; premuto = false; };
 cv.addEventListener("pointerup", su); cv.addEventListener("pointercancel", su);
+cv.addEventListener("wheel", e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: false });
 
 // ---------------------------------------------------------------- suoni (solo dopo il primo clic)
 let AC = null;
@@ -168,7 +189,9 @@ function passo(dt) {
   G.t += dt; G.ricarica -= dt; G.ferita -= dt; G.msgT -= dt;
   // --- movimento
   let ax = (tasti.KeyD || tasti.ArrowRight ? 1 : 0) - (tasti.KeyA || tasti.ArrowLeft ? 1 : 0), ay = (tasti.KeyS || tasti.ArrowDown ? 1 : 0) - (tasti.KeyW || tasti.ArrowUp ? 1 : 0);
-  const pg = PG[G.chi];
+  const pg = PG[G.chi], CO = Math.cos(ROT), SI = Math.sin(ROT);
+  ROTT += ((tasti.KeyE ? 1 : 0) - (tasti.KeyQ ? 1 : 0)) * dt * 1.8; ROT += (ROTT - ROT) * Math.min(1, dt * 9);
+  if (ax || ay) { const tx = ax * CO + ay * SI, ty = -ax * SI + ay * CO; ax = tx; ay = ty; }
   if (ax || ay) G.dest = null;
   else if (G.dest) { const dx = G.dest.x - G.x, dy = G.dest.y - G.y, q = Math.hypot(dx, dy); if (q < 10) G.dest = null; else { ax = dx / q; ay = dy / q; } }
   if (pg.cura) { G.curaT += dt; if (G.curaT > pg.cura && G.vita < pg.vita) { G.curaT = 0; G.vita++; dire('Un profumo di origano: ti torna un cuore.'); suono(660, .3, 'sine', .05, 880); } }
@@ -185,21 +208,21 @@ function passo(dt) {
     if (n.tipo === "tristezza" && d < 240) G.luce = Math.max(.35, G.luce - dt * .9);
     if (d < 330 && n.svelata && !visti[n.tipo]) { visti[n.tipo] = 1; dire(ARCH[n.tipo].nome + " — " + ARCH[n.tipo].frase); }
   }
-  if (m > .05) { G.mira = [ax / m, ay / m]; if (Math.abs(ax) > .15) G.verso = ax > 0 ? 1 : -1; G.passo += dt * 11; }
+  if (m > .05) { G.mira = [ax / m, ay / m]; { const vx = ax * CO - ay * SI; if (Math.abs(vx) > .15) G.verso = vx > 0 ? 1 : -1; } G.passo += dt * 11; }
   const nx = G.x + (ax * vel + tirox) * dt, ny = G.y + (ay * vel + tiroy) * dt;
   const urta = (x, y) => x < 60 || y < 80 || x > MW - 60 || y > MH - 40 || ostacoli.some(o => Math.hypot(o.x - x, (o.y - y) * 1.6) < o.r + 16);
   const px0 = G.x, py0 = G.y; if (!urta(nx, G.y)) G.x = nx; if (!urta(G.x, ny)) G.y = ny;
   if (G.dest) { G.fermo = (Math.hypot(G.x - px0, G.y - py0) < 30 * dt) ? (G.fermo || 0) + dt : 0; if (G.fermo > .5) { G.dest = null; G.fermo = 0; } }
   // --- sparo: verso il puntatore, oppure verso il nemico più vicino, oppure dove guardi
   // --- sparo: parte da solo verso il nemico sveglio più vicino (mai verso l'archetipo amico, mai verso il tempo)
-  if (G.bersaglio && (G.bersaglio.vita <= 0 || !nemici.includes(G.bersaglio))) G.bersaglio = null;
+  if (G.bersaglio && (G.bersaglio.vita <= 0 || !nemici.includes(G.bersaglio) || Math.hypot(G.bersaglio.x - G.x, G.bersaglio.y - G.y) > 720)) G.bersaglio = null;
   let bers = G.bersaglio, best = 430 * pg.luce;
-  if (!bers) for (const n of nemici) { if (!n.svelata || n.tipo === "tempo" || n.tipo === pg.amico || (!n.sveglio && ARCH[n.tipo].danno)) continue; const d = Math.hypot(n.x - G.x, n.y - G.y); if (d < best) { best = d; bers = n; } }
+  if (!bers) for (const n of nemici) { if (!n.svelata || n.tipo === "tempo" || n.tipo === pg.amico || !n.sveglio || !ARCH[n.tipo].danno || n.attesa > 0) continue; const d = Math.hypot(n.x - G.x, n.y - G.y); if (d < best) { best = d; bers = n; } }
   if ((bers || tasti.Space) && G.ricarica <= 0) {
     let dir = G.mira; if (bers) { const tx = bers.x - G.x, ty = bers.y - 45 * ARCH[bers.tipo].scala - (G.y - 45), q = Math.hypot(tx, ty) || 1; dir = [tx / q, ty / q]; }
     colpi.push({ x: G.x + dir[0] * 26, y: G.y - 45 + dir[1] * 26, vx: dir[0] * 620, vy: dir[1] * 620, t: G.bersaglio ? 2.2 : .9, visti: [], segue: G.bersaglio });
     if (G.bersaglio && G.bersaglio.tipo === 'tempo') G.bersaglio = null; G.ricarica = pg.ric; suono(880, .09, "triangle", .04, 440);
-    if (Math.abs(dir[0]) > .2) G.verso = dir[0] > 0 ? 1 : -1;
+    { const vx = dir[0] * CO - dir[1] * SI; if (Math.abs(vx) > .2) G.verso = vx > 0 ? 1 : -1; }
   }
   for (const c of colpi) {
     if (c.segue && c.segue.vita > 0 && !c.visti.includes(c.segue)) { const a = ARCH[c.segue.tipo], tx = c.segue.x - c.x, ty = c.segue.y - 45 * a.scala - c.y, q = Math.hypot(tx, ty) || 1; c.vx = tx / q * 620; c.vy = ty / q * 620; }
@@ -240,40 +263,42 @@ function passo(dt) {
 }
 
 function disegna() {
-  const camx = Math.max(0, Math.min(MW - W / Z, G.x - W / Z / 2)), camy = Math.max(0, Math.min(MH - H / Z, G.y - 40 - H / Z / 2));
-  CAMX = camx; CAMY = camy;
-  cx.setTransform(Z, 0, 0, Z, -camx * Z, -camy * Z);
-  const T = 420; for (let y = Math.floor(camy / T) * T; y < camy + H / Z; y += T) for (let x = Math.floor(camx / T) * T; x < camx + W / Z; x += T) cx.drawImage(IMG.terra, x, y, T + 1, T + 1);
+  const CO = Math.cos(ROT), SI = Math.sin(ROT), ox = G.x, oy = G.y - 40;
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = "#050608"; cx.fillRect(0, 0, W, H);
+  cx.setTransform(Z * CO, Z * SI, -Z * SI, Z * CO, W / 2 - Z * (CO * ox - SI * oy), H / 2 - Z * (SI * ox + CO * oy));
+  const T = 420, R = Math.hypot(W, H) / 2 / Z + T; for (let y = Math.floor((oy - R) / T) * T; y < oy + R; y += T) for (let x = Math.floor((ox - R) / T) * T; x < ox + R; x += T) cx.drawImage(IMG.terra, x, y, T + 1, T + 1);
+  const dritto = (wx, wy) => { const p = scr(wx, wy); cx.setTransform(Z, 0, 0, Z, p.x - wx * Z, p.y - wy * Z); return p; };
   const cose = [];
-  if (G.dest) { cx.strokeStyle = 'rgba(255,230,150,' + (.45 + .25 * Math.sin(G.t * 8)) + ')'; cx.lineWidth = 3; cx.beginPath(); cx.ellipse(G.dest.x, G.dest.y, 20, 12, 0, 0, 7); cx.stroke(); }
-  for (const o of ostacoli) cose.push({ y: o.y, f: () => sprite(IMG[o.tipo], o.x, o.y + (o.tipo === "albero" ? 40 : 14), o.h, 1, 1, o.tipo === "albero" ? .8 : .93) });
-  for (const b of buste) if (!b.presa) cose.push({ y: b.y, f: () => sprite(IMG.busta, b.x, b.y + 8 + Math.sin(G.t * 3 + b.x) * 3, 64, 1, 1, .8) });
-  cose.push({ y: porta.y, f: () => { sprite(IMG.porta, porta.x, porta.y + 10, 230, 1, porta.aperta ? 1 : .55); if (porta.aperta) { const g = cx.createRadialGradient(porta.x, porta.y - 80, 5, porta.x, porta.y - 80, 190); g.addColorStop(0, "rgba(255,220,120,.55)"); g.addColorStop(1, "rgba(255,220,120,0)"); cx.fillStyle = g; cx.fillRect(porta.x - 200, porta.y - 280, 400, 400); } } });
-  for (const n of nemici) cose.push({ y: n.y, f: () => {
+  if (G.dest) { dritto(G.dest.x, G.dest.y); cx.strokeStyle = 'rgba(255,230,150,' + (.45 + .25 * Math.sin(G.t * 8)) + ')'; cx.lineWidth = 3; cx.beginPath(); cx.ellipse(G.dest.x, G.dest.y, 20, 12, 0, 0, 7); cx.stroke(); }
+  for (const o of ostacoli) cose.push({ x: o.x, y: o.y, f: () => sprite(IMG[o.tipo], o.x, o.y + (o.tipo === "albero" ? 40 : 14), o.h, 1, 1, o.tipo === "albero" ? .8 : .93) });
+  for (const b of buste) if (!b.presa) cose.push({ x: b.x, y: b.y, f: () => sprite(IMG.busta, b.x, b.y + 8 + Math.sin(G.t * 3 + b.x) * 3, 64, 1, 1, .8) });
+  cose.push({ x: porta.x, y: porta.y, f: () => { sprite(IMG.porta, porta.x, porta.y + 10, 230, 1, porta.aperta ? 1 : .55); if (porta.aperta) { const g = cx.createRadialGradient(porta.x, porta.y - 80, 5, porta.x, porta.y - 80, 190); g.addColorStop(0, "rgba(255,220,120,.55)"); g.addColorStop(1, "rgba(255,220,120,0)"); cx.fillStyle = g; cx.fillRect(porta.x - 200, porta.y - 280, 400, 400); } } });
+  for (const n of nemici) cose.push({ x: n.x, y: n.y, f: () => {
     const a = ARCH[n.tipo];
     if (!n.svelata) { sprite(IMG.busta, n.x, n.y + 8 + Math.sin(G.t * 3 + n.x) * 3, 64, 1, 1, .8); return; }
     if (n.tipo === "sicurezza") { cx.fillStyle = "rgba(63,212,122,.10)"; cx.strokeStyle = "rgba(63,212,122,.35)"; cx.beginPath(); cx.ellipse(n.x, n.y, 170, 106, 0, 0, 7); cx.fill(); cx.stroke(); }
     if (n.tipo === "fede" || n.tipo === "gioia") { const g = cx.createRadialGradient(n.x, n.y - 50, 5, n.x, n.y - 50, 150); g.addColorStop(0, a.tinta + "66"); g.addColorStop(1, a.tinta + "00"); cx.fillStyle = g; cx.fillRect(n.x - 160, n.y - 210, 320, 320); }
-    sprite(tinta(n.tipo), n.x, n.y + Math.sin(n.t * 3) * 5, 112 * a.scala, G.x > n.x ? 1 : -1, n.tipo === "tempo" ? .75 : 1);
+    sprite(tinta(n.tipo), n.x, n.y + Math.sin(n.t * 3) * 5, 112 * a.scala, ((G.x - n.x) * CO - (G.y - n.y) * SI) > 0 ? 1 : -1, n.tipo === "tempo" ? .75 : 1);
     if (n.attesa > 0) { cx.font = "bold 30px Georgia"; cx.textAlign = "center"; cx.fillStyle = "#fff3c4"; cx.fillText("!", n.x + 34 * a.scala, n.y - 96 * a.scala); }
     if (G.bersaglio === n) { cx.strokeStyle = 'rgba(255,240,170,.9)'; cx.lineWidth = 2.5; cx.beginPath(); cx.ellipse(n.x, n.y - 50 * a.scala, 46 * a.scala, 54 * a.scala, 0, 0, 7); cx.stroke(); }
     cx.font = "bold 15px Georgia"; cx.textAlign = "center"; cx.fillStyle = a.tinta; cx.strokeStyle = "rgba(0,0,0,.8)"; cx.lineWidth = 3; const ty = n.y - 118 * a.scala; const et = a.nome + (n.tipo === PG[G.chi].amico ? ' · amica' : ''); cx.strokeText(et, n.x, ty); cx.fillText(et, n.x, ty);
   } });
-  cose.push({ y: G.y, f: () => { const fermo = !G.movendo; const su = fermo ? Math.sin(G.t * 2.5) * 1.5 : Math.abs(Math.sin(G.passo)) * 9; cx.fillStyle = "rgba(0,0,0,.35)"; cx.beginPath(); cx.ellipse(G.x, G.y + 2, 26, 10, 0, 0, 7); cx.fill(); sprite(IMG[G.chi], G.x, G.y - su, 118, G.verso, (G.ferita > 0 && Math.floor(G.t * 16) % 2) ? .35 : 1); } });
-  cose.sort((a, b) => a.y - b.y).forEach(c => c.f());
-  for (const c of colpi) { const g = cx.createRadialGradient(c.x, c.y, 1, c.x, c.y, 20); g.addColorStop(0, "rgba(255,245,200,1)"); g.addColorStop(.3, "rgba(255,200,90,.8)"); g.addColorStop(1, "rgba(255,180,60,0)"); cx.fillStyle = g; cx.fillRect(c.x - 20, c.y - 20, 40, 40); }
-  for (const s of scintille) { cx.globalAlpha = Math.min(1, s.t * 2.5); cx.fillStyle = s.col; cx.fillRect(s.x - 2, s.y - 2, 4, 4); } cx.globalAlpha = 1;
+  cose.push({ x: G.x, y: G.y, f: () => { const fermo = !G.movendo; const su = fermo ? Math.sin(G.t * 2.5) * 1.5 : Math.abs(Math.sin(G.passo)) * 9; cx.fillStyle = "rgba(0,0,0,.35)"; cx.beginPath(); cx.ellipse(G.x, G.y + 2, 26, 10, 0, 0, 7); cx.fill(); sprite(IMG[G.chi], G.x, G.y - su, 118, G.verso, (G.ferita > 0 && Math.floor(G.t * 16) % 2) ? .35 : 1); } });
+  for (const c of cose) c.sy = (c.x - ox) * SI + (c.y - oy) * CO;
+  cose.sort((a, b) => a.sy - b.sy).forEach(c => { if (Math.abs(c.sy) * Z > H) return; dritto(c.x, c.y); c.f(); });
+  for (const c of colpi) { dritto(c.x, c.y); const g = cx.createRadialGradient(c.x, c.y, 1, c.x, c.y, 20); g.addColorStop(0, "rgba(255,245,200,1)"); g.addColorStop(.3, "rgba(255,200,90,.8)"); g.addColorStop(1, "rgba(255,180,60,0)"); cx.fillStyle = g; cx.fillRect(c.x - 20, c.y - 20, 40, 40); }
+  for (const s of scintille) { dritto(s.x, s.y); cx.globalAlpha = Math.min(1, s.t * 2.5); cx.fillStyle = s.col; cx.fillRect(s.x - 2, s.y - 2, 4, 4); } cx.globalAlpha = 1;
   // --- il buio: si vede solo dove arriva la lanterna (e un poco intorno a colpi, buste e porta aperta)
   if (buio.width !== W) { buio.width = W; buio.height = H; }
   const k = buio.getContext("2d"); k.setTransform(1, 0, 0, 1, 0, 0); k.globalCompositeOperation = "source-over"; k.fillStyle = "rgba(3,4,8,.90)"; k.fillRect(0, 0, W, H); k.globalCompositeOperation = "destination-out";
-  const buca = (wx, wy, r, f = 1) => { const x = (wx - camx) * Z, y = (wy - camy) * Z, R = r * Z; const g = k.createRadialGradient(x, y, R * .15, x, y, R); g.addColorStop(0, "rgba(0,0,0," + f + ")"); g.addColorStop(1, "rgba(0,0,0,0)"); k.fillStyle = g; k.fillRect(x - R, y - R, R * 2, R * 2); };
+  const buca = (wx, wy, r, f = 1) => { const p = scr(wx, wy), x = p.x, y = p.y, R = r * Z; const g = k.createRadialGradient(x, y, R * .15, x, y, R); g.addColorStop(0, "rgba(0,0,0," + f + ")"); g.addColorStop(1, "rgba(0,0,0,0)"); k.fillStyle = g; k.fillRect(x - R, y - R, R * 2, R * 2); };
   buca(G.x, G.y - 40, (400 * G.luce + 40) * PG[G.chi].luce); for (const c of colpi) buca(c.x, c.y, 120, .8); for (const b of buste) if (!b.presa) buca(b.x, b.y, 90, .55); for (const n of nemici) if (!n.svelata) buca(n.x, n.y, 90, .55); else if (n.tipo === "fede" || n.tipo === "gioia") buca(n.x, n.y - 40, 150, .6); if (porta.aperta) buca(porta.x, porta.y - 80, 260, .9);
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(buio, 0, 0);
   // --- scritte sopra
   const u = Math.max(1, W / 900);
   cx.font = (20 * u) + "px Georgia"; cx.textAlign = "left"; cx.fillStyle = "#ff6b5a"; cx.fillText("♥".repeat(Math.max(0, G.vita)) + "♡".repeat(Math.max(0, PG[G.chi].vita - G.vita)), 14 * u, 30 * u);
   cx.textAlign = "right"; cx.fillStyle = "#f3d98a"; cx.fillText(buste.map(b => b.presa ? b.parola : "·····").join("  "), W - 14 * u, 30 * u);
-  if (G.msgT > 0) { cx.globalAlpha = Math.min(1, G.msgT); cx.textAlign = "center"; cx.font = "italic " + (19 * u) + "px Georgia"; const righe = spezza(G.msg, W * .86); righe.forEach((r, i) => { const y = H - (26 + (righe.length - 1 - i) * 26) * u; cx.strokeStyle = "rgba(0,0,0,.85)"; cx.lineWidth = 5; cx.strokeText(r, W / 2, y); cx.fillStyle = "#fff3c4"; cx.fillText(r, W / 2, y); }); cx.globalAlpha = 1; }
+  if (G.msgT > 0) { cx.globalAlpha = Math.min(1, G.msgT); cx.textAlign = "center"; cx.font = "italic " + (19 * u) + "px Georgia"; const righe = spezza(G.msg, W * .86); righe.forEach((r, i) => { const y = H - (26 + (righe.length - 1 - i) * 26) * u - 58; cx.strokeStyle = "rgba(0,0,0,.85)"; cx.lineWidth = 5; cx.strokeText(r, W / 2, y); cx.fillStyle = "#fff3c4"; cx.fillText(r, W / 2, y); }); cx.globalAlpha = 1; }
 }
 function spezza(t, larg) { const p = t.split(" "); const r = []; let c = ""; for (const w of p) { if (cx.measureText(c + " " + w).width > larg && c) { r.push(c); c = w; } else c = c ? c + " " + w : w; } if (c) r.push(c); return r; }
 
@@ -286,15 +311,16 @@ function fine(vinto) {
   document.getElementById("fineTesto").textContent = vinto ? "Dietro la porta non c'è un tesoro. C'è la domanda che stavi cercando:" : "Le parole trovate finora: " + (buste.filter(b => b.presa).map(b => b.parola).join(" ") || "nessuna") + ".";
   document.getElementById("domanda").textContent = vinto ? "«" + PG[G.chi].domanda.join(" ") + "»" : "";
   document.getElementById("fineNota").textContent = vinto ? "Questa era la domanda di " + PG[G.chi].nome + ". Ogni personaggio ne ha una diversa: prova con un altro." : "Riprova: non tutti i nemici vanno colpiti, qualcuno va solo evitato.";
-  document.getElementById("fine").classList.remove("nascosto"); if (vinto) { suono(523, .3, "sine", .07); setTimeout(() => suono(659, .3, "sine", .07), 200); setTimeout(() => suono(784, .6, "sine", .07), 400); }
+  document.getElementById("fine").classList.remove("nascosto"); document.getElementById("vista").classList.add("nascosto"); if (vinto) { suono(523, .3, "sine", .07); setTimeout(() => suono(659, .3, "sine", .07), 200); setTimeout(() => suono(784, .6, "sine", .07), 400); }
 }
 let scelto = "fabrizio";
-function parti() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} nuovoMondo(); G.chi = scelto; inGioco = true; document.getElementById("menu").classList.add("nascosto"); document.getElementById("fine").classList.add("nascosto"); dire(PG[scelto].storia + " Tocca il punto dove vuoi andare: qui vicino non c'è nessuno."); setTimeout(() => { if (inGioco && !G.finita && G.prese === 0) dire("Cerca le cinque buste. La lanterna spara da sola quando un nemico si sveglia: tu pensa a muoverti."); }, 9000); }
+function parti() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} nuovoMondo(); G.chi = scelto; inGioco = true; document.getElementById("menu").classList.add("nascosto"); document.getElementById("vista").classList.remove("nascosto"); ROT = ROTT = 0; document.getElementById("fine").classList.add("nascosto"); dire(PG[scelto].storia + " Tocca il punto dove vuoi andare: qui vicino non c'è nessuno."); setTimeout(() => { if (inGioco && !G.finita && G.prese === 0) dire("Cerca le cinque buste. La lanterna spara da sola quando un nemico si sveglia: tu pensa a muoverti."); }, 9000); }
 function avvia(stato) {
   if (stato && stato.scelto && SRC[stato.scelto]) scelto = stato.scelto;
   const box = document.getElementById("scelta");
   const info = document.getElementById("info"), mostra = () => { const p = PG[scelto]; info.innerHTML = "<b>" + p.nome + ", " + p.ruolo + "</b> — " + p.tratto + "<br><i>" + p.storia + "</i>"; };
   ORDINE.forEach(k => { const b = document.createElement("button"); b.innerHTML = '<img alt="" src="' + SRC[k] + '">' + PG[k].nome + '<small>' + PG[k].ruolo + '</small>'; if (k === scelto) b.className = "si"; b.onclick = () => { scelto = k; [...box.children].forEach(x => x.className = ""); b.className = "si"; mostra(); }; box.appendChild(b); }); mostra();
+  document.getElementById("vista").onclick = e => { const v = e.target.dataset.v; if (v === "sx") ROTT -= Math.PI / 4; if (v === "dx") ROTT += Math.PI / 4; if (v === "piu") zoom(1.2); if (v === "meno") zoom(1 / 1.2); };
   document.getElementById("vai").onclick = parti; document.getElementById("ancora").onclick = parti;
   let n = 0; const nomi = Object.keys(SRC); nomi.forEach(k => { const im = new Image(); im.onload = () => { if (++n === nomi.length) requestAnimationFrame(giro); }; im.src = SRC[k]; IMG[k] = im; });
   window.claude?.hot?.snapshot?.(() => ({ scelto }));
