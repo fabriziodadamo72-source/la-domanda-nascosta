@@ -33,6 +33,9 @@
   #guida { justify-content: flex-start; }
   #guida .tre { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; max-width: 900px; width: 100%; text-align: left; }
   #guida .q { background: #14161b; border: 1px solid #3a3d46; border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.4; color: #cfc8b4; }
+  #guida .larga { grid-column: 1 / -1; } #guida .capg { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 3px 16px; }
+  #guida .cr { display: grid; grid-template-columns: 74px 1fr 36px; gap: 6px; align-items: center; margin: 0 !important; } #guida .cr .b { height: 9px; background: #2a2b31; border-radius: 5px; overflow: hidden; } #guida .cr .b i { display: block; height: 100%; background: #8f8a7a; }
+  #guida .cr.mio { color: #fff3c4; font-weight: bold; } #guida .cr.mio .b i { background: #f3d98a; } #guida .cr small { grid-column: 1 / -1; color: #8f8a7a; font-weight: normal; margin-top: -3px; }
   #guida .q b { color: #f3d98a; } #guida .q h3 { margin: 0 0 6px; font-size: 16px; color: #fff3c4; font-weight: normal; letter-spacing: 1px; }
   #guida .q div { margin: 5px 0; } #guida i.p { display: inline-block; width: 11px; height: 11px; border-radius: 6px; margin-right: 5px; vertical-align: -1px; }
   #guida .s { display: inline-block; width: 22px; text-align: center; color: #f3d98a; font-weight: bold; }
@@ -44,7 +47,7 @@
 <canvas id="c"></canvas>
 
 <div id="vista" class="nascosto">
-  <button data-v="cap" title="Le tue capacità">☰</button><button data-v="sx" title="Gira la vista a sinistra">⟲</button><button data-v="dx" title="Gira la vista a destra">⟳</button><button data-v="meno" title="Allontana">−</button><button data-v="piu" title="Avvicina">+</button>
+  <button data-v="suono" title="Suono e voce">🔊</button><button data-v="cap" title="Le tue capacità">☰</button><button data-v="sx" title="Gira la vista a sinistra">⟲</button><button data-v="dx" title="Gira la vista a destra">⟳</button><button data-v="meno" title="Allontana">−</button><button data-v="piu" title="Avvicina">+</button>
 </div>
 <div id="cap" class="nascosto"></div>
 <div class="velo" id="menu">
@@ -240,15 +243,16 @@ function nuovoMondo() {
 }
 
 // ---------------------------------------------------------------- dentro le costruzioni
-function entra(b) { inStanza = b; G.dest = null; premuto = false; PT.clear(); DUE = null; suono(180, .4, "sine", .06, 90); stanza(); }
+function entra(b) { inStanza = b; G.dest = null; premuto = false; PT.clear(); DUE = null; suono(95, .9, "sawtooth", .05, 60); rumore(.9, 320, .08, 4); setTimeout(() => rumore(.25, 120, .12, 1), 800); stanza(); }
 function stanza(nota) {
   const e = inStanza.enigma, el = document.getElementById("stanza"), box = document.getElementById("stOp"); el.style.backgroundImage = "linear-gradient(rgba(4,5,8,0) 30%, rgba(4,5,8,.9) 62%), url(" + SRC.stanza + ")";
   document.getElementById("stNota").textContent = (nota || "Sul leggio c'è una busta chiusa. Si apre solo a chi risponde.") + "  " + "♥".repeat(Math.max(0, G.vita));
   document.getElementById("stTesto").textContent = "«" + e.d + " Che cos'è?»"; box.innerHTML = "";
-  e.op.slice().sort(() => Math.random() - .5).forEach(o => { const bt = document.createElement("button"); bt.textContent = o; bt.onclick = () => rispondi(o); box.appendChild(bt); });
+  e.op.sort(() => Math.random() - .5); e.op.forEach(o => { const bt = document.createElement("button"); bt.textContent = o; bt.onclick = () => rispondi(o); box.appendChild(bt); });
   el.classList.remove("nascosto");
+  voce((nota ? "Non è questa. Riprova. " : "") + e.d + " Che cos'è? " + e.op.slice(0, -1).join(", ") + ", oppure " + e.op[e.op.length - 1] + "?");
 }
-function esci() { const b = inStanza; if (!b) return; inStanza = null; document.getElementById("stanza").classList.add("nascosto"); G.x = b.fx; G.y = b.fy; G.dest = null; b.pausa = G.t + 1; }
+function esci() { const b = inStanza; if (!b) return; inStanza = null; try { speechSynthesis.cancel(); } catch (e) {} rumore(.3, 150, .1, 1); document.getElementById("stanza").classList.add("nascosto"); G.x = b.fx; G.y = b.fy; G.dest = null; b.pausa = G.t + 1; }
 function rispondi(o) {
   const b = inStanza;
   if (o === b.enigma.g) { b.presa = true; G.prese++; suono(660, .12, "sine", .07, 1320); setTimeout(() => suono(990, .2, "sine", .06, 1480), 110); esci();
@@ -297,9 +301,23 @@ cv.addEventListener("pointerup", su); cv.addEventListener("pointercancel", su);
 cv.addEventListener("wheel", e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: false });
 
 // ---------------------------------------------------------------- suoni (solo dopo il primo clic)
-let AC = null;
+let AC = null, MUTO = false, AMB = null, VOCI = [];
+function rumore(d = .08, f = 900, v = .04, q = 1.2) {   // soffio filtrato: passi, fruscii, porte
+  if (!AC || MUTO) return; try { const n = Math.floor(AC.sampleRate * d), b = AC.createBuffer(1, n, AC.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const src = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(); src.buffer = b; fl.type = "bandpass"; fl.frequency.value = f; fl.Q.value = q; g.gain.value = v; src.connect(fl).connect(g).connect(AC.destination); src.start(); } catch (e) {}
+}
+function ambiente() {   // fondo continuo: una nota bassa che respira e un po' di vento
+  if (!AC || AMB) return; try { AMB = AC.createGain(); AMB.gain.value = MUTO ? 0 : 1; AMB.connect(AC.destination);
+    [[55, .030], [82.4, .016], [110.3, .008]].forEach(([f, v], i) => { const o = AC.createOscillator(), g = AC.createGain(), l = AC.createOscillator(), lg = AC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.value = v; l.frequency.value = .07 + i * .05; lg.gain.value = v * .7; l.connect(lg).connect(g.gain); o.connect(g).connect(AMB); o.start(); l.start(); });
+    const n = AC.sampleRate * 4, b = AC.createBuffer(1, n, AC.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = Math.random() * 2 - 1;
+    const src = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(), l = AC.createOscillator(), lg = AC.createGain(); src.buffer = b; src.loop = true; fl.type = "lowpass"; fl.frequency.value = 420; g.gain.value = .018; l.frequency.value = .11; lg.gain.value = .012; l.connect(lg).connect(g.gain); src.connect(fl).connect(g).connect(AMB); src.start(); l.start(); } catch (e) {}
+}
+function voce(t) {   // la voce del telefono o del computer legge indizi, indovinelli e archetipi
+  if (MUTO || !window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[«»✦♥]/g, "").replace(/ — /g, ". ")); u.lang = "it-IT"; u.rate = .95; u.pitch = .85;
+    if (!VOCI.length) VOCI = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith("it")); if (VOCI.length) u.voice = VOCI[0]; speechSynthesis.speak(u); } catch (e) {}
+}
 function suono(f, d = .12, tipo = "sine", v = .08, f2 = null) {
-  if (!AC) return; try { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.type = tipo; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d); } catch (e) {}
+  if (!AC || MUTO) return; try { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.type = tipo; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d); } catch (e) {}
 }
 
 // ---------------------------------------------------------------- disegno
@@ -313,7 +331,7 @@ function tinta(tipo) {
 function sprite(im, x, y, h, flip = 1, alfa = 1, piede = .93) {   // x, y = punto dei piedi nel mondo
   const w = h * im.width / im.height; cx.save(); cx.globalAlpha = alfa; cx.translate(x, y); cx.scale(flip, 1); cx.drawImage(im, -w / 2, -h * piede, w, h); cx.restore();
 }
-function dire(t) { if (G.msg !== t) { G.msg = t; G.msgT = 5; } }
+function dire(t) { if (G.msg !== t) { G.msg = t; G.msgT = 5; if (/^Indizio|^Giusto| — |^Hai |^La porta è chiusa/.test(t)) { voce(t); G.msgT = Math.max(5, t.length / 13); } } }
 let buio = document.createElement("canvas");
 
 function passo(dt) {
@@ -327,6 +345,7 @@ function passo(dt) {
   else if (G.dest) { if (!G.via || !G.via.length) G.via = [G.dest]; const w = G.via[0], dx = w.x - G.x, dy = w.y - G.y, q = Math.hypot(dx, dy); if (q < 14) { G.via.shift(); if (!G.via.length) G.dest = null; } else { ax = dx / q; ay = dy / q; } }
   if (pg.cura) { G.curaT += dt; if (G.curaT > pg.cura && G.vita < pg.vita) { G.curaT = 0; G.vita++; dire('Un profumo di origano: ti torna un cuore.'); suono(660, .3, 'sine', .05, 880); } }
   let m = Math.hypot(ax, ay); if (m > 1) { ax /= m; ay /= m; }
+  if (m > .05) { G.passoT = (G.passoT || 0) - dt; if (G.passoT <= 0) { G.passoT = .3; rumore(.06, 500 + Math.random() * 300, .035, 2); } }
   let vel = 235 * pg.vel, tirox = 0, tiroy = 0; G.movendo = !!(ax || ay); G.luce = Math.min(1, G.luce + dt * .25);
   for (const n of nemici) {
     const d = Math.hypot(n.x - G.x, n.y - G.y), am = n.tipo === pg.amico;
@@ -378,7 +397,7 @@ function passo(dt) {
     const a = ARCH[n.tipo], dx = G.x - n.x, dy = G.y - n.y, d = Math.hypot(dx, dy) || 1; n.t += dt; n.cd -= dt;
     if (n.tipo === pg.amico || n.ascoltata) continue;
     if (!n.svelata) { if (d < ST.ingegno) { n.svelata = true; visti.illusione = 1; dire(a.nome + " — " + a.frase); suono(160, .3, "sawtooth", .05, 90); } continue; }
-    if (!n.sveglio) { if (d < 380 && G.t > 8 && celle(...cella(n.x, n.y), ...cella(G.x, G.y)).length <= 3) { n.sveglio = true; n.attesa = ST.attesa; suono(220, .15, 'sine', .04, 330); } else if (n.tipo !== 'tempo' || G.t < 40) continue; }
+    if (!n.sveglio) { if (d < 380 && G.t > 8 && celle(...cella(n.x, n.y), ...cella(G.x, G.y)).length <= 3) { n.sveglio = true; n.attesa = ST.attesa; suono(220, .15, 'sine', .04, 330); rumore(.35, 240, .06, 3); suono(70, .4, 'sawtooth', .04, 48); } else if (n.tipo !== 'tempo' || G.t < 40) continue; }
     if (n.attesa > 0) { n.attesa -= dt; continue; }
     let v = a.vel; if (n.tipo === "rabbia") v = (n.t % 2.6 < .6) ? 250 : 20; if (n.tipo !== "tempo" && d > 620) { n.sveglio = false; v = 0; }
     if (v) { let tx = G.x, ty = G.y;   // i nemici seguono i corridoi; solo il tempo attraversa i muri
@@ -386,7 +405,7 @@ function passo(dt) {
       const ex = tx - n.x, ey = ty - n.y, ed = Math.hypot(ex, ey) || 1, px = n.x + ex / ed * v * dt, py = n.y + ey / ed * v * dt;
       if (n.tipo === "tempo") { n.x = px; n.y = py; } else { if (!muro(px, n.y, 14)) n.x = px; if (!muro(n.x, py, 14)) n.y = py; } }
     if (a.danno && d < 34 * a.scala + 14 && G.ferita <= 0 && !G.finita) {
-      G.vita -= a.danno; G.ferita = pg.scudo || 2.2; G.dest = null; suono(140, .25, "sawtooth", .08, 60); for (let i = 0; i < 16; i++) { const qx = n.x - dx / d * 10, qy = n.y - dy / d * 10; if (n.tipo !== 'tempo' && muro(qx, qy, 14)) break; n.x = qx; n.y = qy; } n.via = null; n.attesa = 1.0;
+      G.vita -= a.danno; G.ferita = pg.scudo || 2.2; G.dest = null; suono(140, .25, "sawtooth", .08, 60); rumore(.2, 180, .1, 1); for (let i = 0; i < 16; i++) { const qx = n.x - dx / d * 10, qy = n.y - dy / d * 10; if (n.tipo !== 'tempo' && muro(qx, qy, 14)) break; n.x = qx; n.y = qy; } n.via = null; n.attesa = 1.0;
       if (n.tipo === "tempo") { n.x = G.x + (Math.random() < .5 ? -1 : 1) * 700; n.y = G.y + (Math.random() - .5) * 600; n.x = Math.max(60, Math.min(MW - 60, n.x)); n.y = Math.max(60, Math.min(MH - 60, n.y)); }
     }
   }
@@ -473,12 +492,14 @@ function fine(vinto) {
   document.getElementById("fineNota").textContent = vinto ? "Questa era la domanda di " + PG[G.chi].nome + ". Ogni personaggio ne ha una diversa: prova con un altro." : "Riprova: non tutti i nemici vanno colpiti, qualcuno va solo evitato.";
   document.getElementById("fine").classList.remove("nascosto"); document.getElementById("vista").classList.add("nascosto"); document.getElementById("cap").classList.add("nascosto"); if (vinto) { suono(523, .3, "sine", .07); setTimeout(() => suono(659, .3, "sine", .07), 200); setTimeout(() => suono(784, .6, "sine", .07), 400); }
 }
-let scelto = "fabrizio";
-function parti() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} nuovoMondo(); G.chi = scelto; inGioco = true; document.getElementById("menu").classList.add("nascosto"); document.getElementById("guida").classList.add("nascosto"); document.getElementById("stanza").classList.add("nascosto"); document.getElementById("vista").classList.remove("nascosto"); ROT = ROTT = 0; document.getElementById("fine").classList.add("nascosto"); dire(PG[scelto].storia + " Tocca il punto dove vuoi andare: il primo «?» è nel corridoio qui accanto."); setTimeout(() => { if (inGioco && !G.finita && G.prese === 0) dire("Le luci colorate sono consapevolezza: ognuna fa crescere una capacità. Il tasto ☰ in basso te le mostra."); }, 9000); }
+let scelto = "fabrizio", prontoMondo = false;
+function parti() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} if (!prontoMondo) nuovoMondo(); prontoMondo = false; G.chi = scelto; inGioco = true; ambiente(); if (AC && AC.state === 'suspended') AC.resume(); try { VOCI = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('it')); } catch (e) {} document.getElementById("menu").classList.add("nascosto"); document.getElementById("guida").classList.add("nascosto"); document.getElementById("stanza").classList.add("nascosto"); document.getElementById("vista").classList.remove("nascosto"); ROT = ROTT = 0; document.getElementById("fine").classList.add("nascosto"); dire(PG[scelto].storia + " Tocca il punto dove vuoi andare: il primo «?» è nel corridoio qui accanto."); voce(PG[scelto].storia); setTimeout(() => { if (inGioco && !G.finita && G.prese === 0) dire("Le luci colorate sono consapevolezza: ognuna fa crescere una capacità. Il tasto ☰ in basso te le mostra."); }, 9000); }
 function prima_di_partire() {
   const p = PG[scelto], don = CAP.find(c => c.di === scelto), pal = t => '<i class="p" style="background:' + ARCH[t].tinta + '"></i><b>' + ARCH[t].nome.charAt(0) + ARCH[t].nome.slice(1).toLowerCase() + '</b>', am = t => t === p.amico ? " <i>(con te è amica: non ti fa niente)</i>" : "";
   document.getElementById("guTitolo").textContent = p.nome + ", " + p.ruolo + " — prima di partire";
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} nuovoMondo(); G.chi = scelto; prontoMondo = true;
   document.getElementById("guCorpo").innerHTML =
+    '<div class="q larga"><h3>LE TUE TREDICI CAPACITÀ — oggi parti così (consapevolezza ' + G.consap + '%)</h3><div class="capg">' + CAP.slice().sort((a, b) => G.cap[b.k] - G.cap[a.k]).map(c => '<div class="cr' + (c.di === scelto ? ' mio' : '') + '"><span>' + c.nome + '</span><span class="b"><i style="width:' + G.cap[c.k] + '%"></i></span><span>' + G.cap[c.k] + '%</span>' + (c.di === scelto ? '<small>il tuo dono: ' + c.fa + '</small>' : '') + '</div>').join("") + '</div><div style="margin-top:8px">Ogni luce colorata che raccogli ne fa salire una. Con tutte le 26 luci arrivano tutte al 100%. La quattordicesima, <b>l\'Oltre</b>, si conquista solo alla fine.</div></div>' +
     '<div class="q"><h3>COME SI AVANZA</h3><div><b>1.</b> Cerca i <b>«?»</b>: ogni indizio accende una scia di luce nei corridoi.</div><div><b>2.</b> La scia porta a una costruzione col segno <b>✦</b>. Entra e rispondi all\'indovinello: vinci una parola.</div><div><b>3.</b> Cinque costruzioni, cinque parole: si apre la porta in fondo al labirinto.</div><div><b>4.</b> Alla porta ti aspetta la tua ombra. Battila, e avrai l\'Oltre.</div></div>' +
     '<div class="q"><h3>CHE COSA RACCOGLI</h3><div><span class="s">?</span> <b>Indizi</b>: ti mostrano la strada.</div><div><span class="s">●</span> <b>Luci colorate</b>: ognuna fa salire una delle tredici capacità. Sono i tuoi punti: la <b>consapevolezza</b>, che vedi in alto.</div><div><span class="s">✦</span> <b>Parole</b>: stanno dentro le costruzioni segnate.</div><div><span class="s">♥</span> <b>Cuori</b>: li perdi se ti toccano o se sbagli un indovinello.</div><div>Il tuo dono: <b>' + don.nome + '</b> (' + don.fa + '). Più sei consapevole, più l\'ombra finale è debole.</div></div>' +
     '<div class="q"><h3>CHI INCONTRI</h3><div><b>Da colpire</b> (toccali: il colpo li insegue)<br>' + ["paura", "rabbia", "collera", "illusione"].map(t => pal(t) + am(t)).join(" · ") + '<br><small>L\'illusione si traveste da luce.</small></div><div><b>Da evitare</b><br>' + pal("tempo") + am("tempo") + ': non si può colpire, passa i muri. Scappa.</div><div><b>Da ascoltare</b> (fermati accanto un attimo)<br>' + ["fede", "gioia", "sicurezza", "tristezza"].map(t => pal(t) + am(t)).join(" · ") + '<br><small>Non feriscono ma ti trattengono. Se le ascolti ti lasciano andare e ti indicano una luce.</small></div></div>';
@@ -489,7 +510,7 @@ function avvia(stato) {
   const box = document.getElementById("scelta");
   const info = document.getElementById("info"), mostra = () => { const p = PG[scelto]; info.innerHTML = "<b>" + p.nome + ", " + p.ruolo + "</b> — " + p.tratto + "<br><i>" + p.storia + "</i>"; };
   ORDINE.forEach(k => { const b = document.createElement("button"); b.innerHTML = '<img alt="" src="' + SRC[k] + '">' + PG[k].nome + '<small>' + PG[k].ruolo + '</small>'; if (k === scelto) b.className = "si"; b.onclick = () => { scelto = k; [...box.children].forEach(x => x.className = ""); b.className = "si"; mostra(); }; box.appendChild(b); }); mostra();
-  document.getElementById("vista").onclick = e => { const v = e.target.dataset.v; if (v === "cap") { const el = document.getElementById("cap"); if (!el.classList.toggle("nascosto")) el.innerHTML = "<b>Consapevolezza " + G.consap + "%</b> · frammenti " + frammenti.filter(f => f.presa).length + " su " + frammenti.length + CAP.map(c => '<div class="r"><span>' + c.nome + '</span><span class="b"><i style="width:' + G.cap[c.k] + '%"></i></span><span>' + G.cap[c.k] + '%</span></div><small>' + (c.di ? "il dono di " + PG[c.di].nome : "non la ha nessuno") + ": " + c.fa + "</small>").join("") + '<div class="r"><span><b>L\'Oltre</b></span><span class="b"><i style="width:' + (G.super ? 100 : 0) + '%"></i></span><span>' + (G.super ? "sì" : "—") + '</span></div><small>il quattordicesimo elemento: arriva solo dopo la grande sfida</small>'; } if (v === "sx") ROTT -= Math.PI / 4; if (v === "dx") ROTT += Math.PI / 4; if (v === "piu") zoom(1.2); if (v === "meno") zoom(1 / 1.2); };
+  document.getElementById("vista").onclick = e => { const v = e.target.dataset.v; if (v === "suono") { MUTO = !MUTO; e.target.textContent = MUTO ? "🔇" : "🔊"; if (AMB) AMB.gain.value = MUTO ? 0 : 1; try { speechSynthesis.cancel(); } catch (x) {} } if (v === "cap") { const el = document.getElementById("cap"); if (!el.classList.toggle("nascosto")) el.innerHTML = "<b>Consapevolezza " + G.consap + "%</b> · frammenti " + frammenti.filter(f => f.presa).length + " su " + frammenti.length + CAP.map(c => '<div class="r"><span>' + c.nome + '</span><span class="b"><i style="width:' + G.cap[c.k] + '%"></i></span><span>' + G.cap[c.k] + '%</span></div><small>' + (c.di ? "il dono di " + PG[c.di].nome : "non la ha nessuno") + ": " + c.fa + "</small>").join("") + '<div class="r"><span><b>L\'Oltre</b></span><span class="b"><i style="width:' + (G.super ? 100 : 0) + '%"></i></span><span>' + (G.super ? "sì" : "—") + '</span></div><small>il quattordicesimo elemento: arriva solo dopo la grande sfida</small>'; } if (v === "sx") ROTT -= Math.PI / 4; if (v === "dx") ROTT += Math.PI / 4; if (v === "piu") zoom(1.2); if (v === "meno") zoom(1 / 1.2); };
   document.getElementById("vai").onclick = prima_di_partire; document.getElementById("entra").onclick = parti; document.getElementById("stEsci").onclick = esci; document.getElementById("ancora").onclick = parti;
   let n = 0; const nomi = Object.keys(SRC); nomi.forEach(k => { const im = new Image(); im.onload = () => { if (++n === nomi.length) requestAnimationFrame(giro); }; im.src = SRC[k]; IMG[k] = im; });
   window.claude?.hot?.snapshot?.(() => ({ scelto }));
