@@ -289,7 +289,10 @@ function rispondi(o) {
   if (o === b.enigma.g) { b.presa = true; G.prese++; suono(660, .12, "sine", .07, 1320); setTimeout(() => suono(990, .2, "sine", .06, 1480), 110); esci();
     if (G.prese === 5) { porta.aperta = true; G.guida = { x: porta.x, y: porta.y, t: 60 }; dire("Giusto: «" + b.parola + "». Hai le cinque parole e la porta si è aperta. Segui la scia di luce."); }
     else dire("Giusto. La busta si apre: «" + b.parola + "». Te ne mancano " + (5 - G.prese) + "."); }
-  else { G.vita--; suono(140, .25, "sawtooth", .08, 60); if (G.vita <= 0) { esci(); fine(false); } else { const p = perdi(10); stanza("Non è questa. Ti costa un cuore" + (p ? ", e " + p : "") + ". Riprova."); } }
+  else { G.vita--; suono(140, .25, "sawtooth", .08, 60); if (G.vita <= 0) { esci(); fine(false); } else { const p = perdi(10);   // dopo un errore la domanda cambia: se ne pesca un'altra mai vista in questa partita
+      G.fatti = (G.fatti || []).concat(buste.map(x => x.enigma.i)); let lib = ENIGMI.map((e, i) => i).filter(i => !G.fatti.includes(i)); if (!lib.length) { G.fatti = []; lib = ENIGMI.map((e, i) => i).filter(i => !buste.some(x => x.enigma.i === i)); }
+      const ni = lib[Math.floor(Math.random() * lib.length)], altre = ENIGMI.filter((e, i) => i !== ni).map(e => e[1]).sort(() => Math.random() - .5).slice(0, 2); b.enigma = { i: ni, d: ENIGMI[ni][0], g: ENIGMI[ni][1], op: [ENIGMI[ni][1]].concat(altre) };
+      stanza("Non era quella. Ti costa un cuore" + (p ? ", e " + p : "") + ". La domanda cambia."); } }
 }
 
 // ---------------------------------------------------------------- comandi
