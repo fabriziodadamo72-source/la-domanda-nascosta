@@ -56,8 +56,7 @@
   <h1>La domanda nascosta</h1>
   <p>Scegli chi essere. Ognuno parte con un dono e una domanda nascosta, chiusa in un labirinto.</p>
   <div class="scelta" id="scelta"></div>
-  <div class="insieme"><b>Si gioca tutti nello stesso labirinto.</b> Se entra qualcun altro lo vedi camminare, e la voce ti dice chi è.<br>
-    <input id="mioNome" maxlength="14" placeholder="il tuo nome (se vuoi)" autocomplete="off" style="width:200px"></div>
+  <div class="insieme"><b>Si gioca tutti nello stesso labirinto.</b> Se entra qualcun altro lo vedi camminare, e la voce ti dice chi è.</div>
   <p id="info"></p>
   <button class="vai" id="vai">Gioca</button>
   <p class="piccolo">Tocca o clicca il punto dove vuoi andare (tieni premuto per farti seguire). La lanterna spara da sola a chi ti insegue; se tocchi un nemico, il colpo lo insegue.<br>Due dita: allarga per lo zoom, ruota per girare la vista tutto intorno. Sul computer: rotella e tasti Q, E.<br>Sul computer puoi usare anche le frecce.</p>
@@ -346,9 +345,9 @@ function collega() {
       RETE.on("close", () => { RETE.ok = false; });
       RETE.on("message", (tp, msg) => { const id = tp.slice(base.length); if (id === MIO) return; let d; try { d = JSON.parse(msg.toString()); } catch (e) { return; }
         if (d.via) { if (ALTRI[id]) { esce(ALTRI[id]); delete ALTRI[id]; } return; }
-        if (typeof d.x !== "number" || typeof d.y !== "number" || !SRC[d.c]) return; d.n = String(d.n || "?").slice(0, 14);
+        if (typeof d.x !== "number" || typeof d.y !== "number" || !SRC[d.c]) return; d.n = PG[d.c].nome;   // il nome è sempre quello del personaggio scelto
         const a = ALTRI[id]; if (!a) { ALTRI[id] = Object.assign(d, { tx: d.x, ty: d.y, visto: performance.now(), passo: 0 }); avviso(d.n + (DONNE.includes(d.c) ? " è entrata" : " è entrato") + " nel labirinto.", d.n === PG[d.c].nome ? "entra_" + d.c : null); }
-        else { a.tx = d.x; a.ty = d.y; a.v = d.v; a.w = d.w; a.k = d.k; a.c = d.c; a.n = d.n; a.fine = d.fine; a.visto = performance.now(); } });
+        else { a.tx = d.x; a.ty = d.y; a.v = d.v; a.w = d.w; a.k = d.k; if (a.c !== d.c) { a.c = d.c; a.n = d.n; avviso(d.n + (DONNE.includes(d.c) ? " è entrata" : " è entrato") + " nel labirinto.", "entra_" + d.c); } a.fine = d.fine; a.visto = performance.now(); } });
     } catch (e) { RETE = null; } };
   if (window.mqtt) return via();
   const sc = document.createElement("script"); sc.src = "https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"; sc.onload = via; sc.onerror = () => dire("Qui il gioco insieme non si può collegare. Prova dal link del gioco, non dentro Claude."); document.head.appendChild(sc);
@@ -657,8 +656,7 @@ function prima_di_partire() {
   const p = PG[scelto], don = CAP.find(c => c.di === scelto), pal = t => '<i class="p" style="background:' + ARCH[t].tinta + '"></i><b>' + ARCH[t].nome.charAt(0) + ARCH[t].nome.slice(1).toLowerCase() + '</b>', am = t => t === p.amico ? " <i>(con te è amica: non ti fa niente)</i>" : "";
   document.getElementById("guTitolo").textContent = p.nome + ", " + p.ruolo + " — prima di partire";
   STANZA = "CASA " + new Date().toISOString().slice(0, 10);   // una sola stanza per tutti; il labirinto cambia ogni giorno
-  NOME = document.getElementById("mioNome").value.trim().slice(0, 14);
-  try { localStorage.setItem("ldn_nome", NOME); } catch (e) {}
+  NOME = "";   // chi sei lo dice il personaggio che hai scelto, nient'altro
   try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} nuovoMondo(); G.chi = scelto; prontoMondo = true;
   document.getElementById("guCorpo").innerHTML =
     '<div class="q larga"><h3>LE TUE TREDICI CAPACITÀ — oggi parti così (consapevolezza ' + G.consap + '%)</h3><div class="capg">' + CAP.slice().sort((a, b) => G.cap[b.k] - G.cap[a.k]).map(c => '<div class="cr' + (c.di === scelto ? ' mio' : '') + '"><span>' + c.nome + '</span><span class="b"><i style="width:' + G.cap[c.k] + '%"></i></span><span>' + G.cap[c.k] + '%</span>' + (c.di === scelto ? '<small>il tuo dono: ' + c.fa + '</small>' : '') + '</div>').join("") + '</div><div style="margin-top:8px">Ogni luce colorata che raccogli ne fa salire una. Con tutte le 26 luci arrivano tutte al 100%. La quattordicesima, <b>l\'Oltre</b>, si conquista solo alla fine.</div></div>' +
@@ -673,8 +671,7 @@ function avvia(stato) {
   const info = document.getElementById("info"), mostra = () => { const p = PG[scelto]; info.innerHTML = "<b>" + p.nome + ", " + p.ruolo + "</b> — " + p.tratto + "<br><i>" + p.storia + "</i>"; };
   ORDINE.forEach(k => { const b = document.createElement("button"); b.innerHTML = '<img alt="" src="' + SRC[k] + '">' + PG[k].nome + '<small>' + PG[k].ruolo + '</small>'; if (k === scelto) b.className = "si"; b.onclick = () => { scelto = k; [...box.children].forEach(x => x.className = ""); b.className = "si"; mostra(); }; box.appendChild(b); }); mostra();
   document.getElementById("vista").onclick = e => { const v = e.target.dataset.v; if (v === "suono") { MUTO = !MUTO; e.target.textContent = MUTO ? "🔇" : "🔊"; if (AMB) AMB.gain.value = MUTO ? 0 : 1; zitto(); } if (v === "cap") { const el = document.getElementById("cap"); if (!el.classList.toggle("nascosto")) el.innerHTML = "<b>Consapevolezza " + G.consap + "%</b> · frammenti " + frammenti.filter(f => f.presa).length + " su " + frammenti.length + CAP.map(c => '<div class="r"><span>' + c.nome + '</span><span class="b"><i style="width:' + G.cap[c.k] + '%"></i></span><span>' + G.cap[c.k] + '%</span></div><small>' + (c.di ? "il dono di " + PG[c.di].nome : "non la ha nessuno") + ": " + c.fa + "</small>").join("") + '<div class="r"><span><b>L\'Oltre</b></span><span class="b"><i style="width:' + (G.super ? 100 : 0) + '%"></i></span><span>' + (G.super ? "sì" : "—") + '</span></div><small>il quattordicesimo elemento: arriva solo dopo la grande sfida</small>'; } if (v === "sx") ROTT -= Math.PI / 4; if (v === "dx") ROTT += Math.PI / 4; if (v === "piu") zoom(1.2); if (v === "meno") zoom(1 / 1.2); };
-  try { document.getElementById("mioNome").value = localStorage.getItem("ldn_nome") || ""; } catch (e) {}
-  document.getElementById("vai").onclick = prima_di_partire; document.getElementById("entra").onclick = parti; document.getElementById("stEsci").onclick = esci; document.getElementById("ancora").onclick = parti;
+    document.getElementById("vai").onclick = prima_di_partire; document.getElementById("entra").onclick = parti; document.getElementById("stEsci").onclick = esci; document.getElementById("ancora").onclick = parti;
   let n = 0; const nomi = Object.keys(SRC); nomi.forEach(k => { const im = new Image(); im.onload = () => { if (++n === nomi.length) requestAnimationFrame(giro); }; im.src = SRC[k]; IMG[k] = im; });
   window.claude?.hot?.snapshot?.(() => ({ scelto }));
 }
